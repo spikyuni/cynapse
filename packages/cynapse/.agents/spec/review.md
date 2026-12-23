@@ -24,7 +24,7 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 | --- | --- | --- |
 | [I1](#i1) | closed | Who owns presence: the runtime |
 | [I2](#i2) | med | "Lease" means several things; cynapse's planned one is a coordination claim |
-| [I3](#i3) | high | Project address key: cynapse needs no project concept; `AGENTS.md` still claims one |
+| [I3](#i3) | low | Project address key: cynapse has no project concept; civitas 0004 still says it does |
 | [I4](#i4) | med | `--wake` and `--membership fixed` are stored and never acted on |
 | [I5](#i5) | low | Who owns waiting: cyberlegion `mail await` or `cynapse entry wait` |
 | [I6](#i6) | high | `0.1.0` is declared a frozen contract while three breaking changes are queued |
@@ -90,9 +90,9 @@ rather than rejected (M4).
 **Still open.** ADR-0006, #80 and the docs site still say "lease" for the claim. Rename them when the
 claim is next touched. See I21 for the word "claim".
 
-### <a id="i3"></a>I3. Project address key (high)
+### <a id="i3"></a>I3. Project address key (low)
 
-- `cynapse/AGENTS.md:62` and civitas 0004: project addressing lives in cynapse, derived from the git common directory.
+- Civitas 0004: project addressing lives in cynapse, derived from the git common directory. `cynapse/AGENTS.md` repeated this until it was removed.
 - ADR-0013 §9: a repository's address channel is keyed by the forge's native id. Nothing in it derives anything from git.
 - cyberfleet ADR-0030 §2 and §7: cyberfleet owns projects through its ship registry, and the handle is the participant's key. It supersedes both of those clauses of civitas 0004.
 - No cynapse source file has a project concept. The word appears only as an example of something an address channel can be keyed by.
@@ -112,8 +112,9 @@ Knowing about projects would cost something. cynapse would have to pick one defi
 repository, a monorepo package, or several repositories), and the git common directory picks the clone,
 so two clones of one repository would never meet.
 
-**Recommend.** cynapse has subjects, not projects. Remove `AGENTS.md:62`, and ask civitas to mark the
-two clauses of 0004 superseded. Closes when both are done.
+**Decided.** cynapse has subjects, not projects.
+
+**Still open.** Civitas 0004 needs its two clauses marked superseded.
 
 ### <a id="i4"></a>I4. Traits that do nothing (med)
 
