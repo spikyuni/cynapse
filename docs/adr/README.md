@@ -23,3 +23,4 @@ A decision is changed by a new record that supersedes the old one, never by rewr
 | [0012](0012-channels-are-keyed-by-subject.md) | Channels are keyed by subject: address and work channels |
 | [0013](0013-messaging-between-participants.md) | Messaging between participants on work and address channels |
 | [0014](0014-deleting-entries-and-channels.md) | Deleting an entry or a channel |
+| [0015](0015-rebuild-on-dna.md) | Rebuild cynapse directly on DNA (proposed) |
