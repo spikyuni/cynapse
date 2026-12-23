@@ -116,8 +116,8 @@ Enumerated by actor, as the SDD format asks. Every goal has an entry point or a 
 | Runtime | Send to a role by name | `entry send`, `resolveAddress` | many sessions acting as one handle ([M11](./review.md#m11)) |
 | Runtime | Notice that something arrived, cheaply | `changes --since` | none |
 | Runtime | Wait for a reply | `entry wait` | cross-channel wait ([M1](./review.md#m1)) |
-| Runtime | Find a repository's channel | `channel resolve`, `channelKey` | project address recipe ([M5](./review.md#m5)) |
-| Runtime | Hold an exclusive claim on a service or path | none | leases ([M4](./review.md#m4)) |
+| Runtime | Find a repository's channel | `channel resolve`, `channelKey` | none for a hosted repository; cynapse has no project concept ([I3](./review.md#i3)) |
+| Runtime | Hold an exclusive claim on a service or path | none | the runtime owns leases ([I2](./review.md#i2)); advisory claims deferred ([M4](./review.md#m4)) |
 | Runtime | Retire its own message store | `entry delete`, `channel delete` | history import ([M16](./review.md#m16)) |
 | Agent | See what is waiting for me | `unread`, `entry list --unread` | none |
 | Agent | Mark an inbox message dealt with | `tag … cynapse.handled` (owner only) | none |
@@ -185,6 +185,6 @@ rules, `handled` as a tag, the poll interval, the write-back triggers.
 
 ## Findings
 
-[`review.md`](./review.md) lists 20 inconsistencies (`I1`–`I20`) and 18 gaps (`M1`–`M18`) found by
+[`review.md`](./review.md) lists 21 inconsistencies (`I1`–`I21`) and 18 gaps (`M1`–`M18`) found by
 reading cynapse's ADRs, code and open issues against cyberlegion, cyberfleet, civitas, SDD,
 cyber-mux, cyber-truss and DNA.
