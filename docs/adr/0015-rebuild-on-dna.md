@@ -31,14 +31,15 @@ where a message goes and what asks for attention. DNA keeps what was said, by wh
 and what is still open. DNA replaces the SQLite store and the `Store` interface above it. It is
 not a second engine behind today's interface (*owner*).
 
-### cynapse still runs no process of its own
+### The rule of no daemon is withdrawn
 
-ADR-0007 rules out a daemon. DNA has a service that starts on the first request and stops when it
-is not used. cynapse accepts that service and adds none.
+ADR-0007 ruled out a daemon. That rule no longer holds (*owner*). DNA has a service that starts on
+the first request and stops when it is not used, and cynapse relies on it.
 
 The rule existed to avoid setup, supervision and state lost with a process. DNA's service needs no
-setup, nobody has to start it, and what it has confirmed is in the store file. ADR-0013 stands:
-cynapse wakes nobody and measures no session.
+setup, nobody has to start it, and what it has confirmed is in the store file. cynapse adds no
+process of its own, because nothing here needs one. ADR-0013 stands: cynapse wakes nobody and
+measures no session.
 
 ### `dna` is a program the user installs
 
@@ -102,6 +103,9 @@ ADR-0003 wanted `seq` for two reasons. A UUIDv7 cannot be shortened, and DNA's i
 already short. A gap in the numbers shows a missing message, which matters only between machines,
 where the design is open anyway.
 
+Reading a channel, the newest messages, what is unread, the replies in a thread, and what waits for
+someone were each tried without numbers, and work.
+
 ### Whose words count: everyone's
 
 DNA answers a question by the *voices* that count. By default they are the ones an instance names,
@@ -123,7 +127,7 @@ participants. cynapse's viewer is the one to use.
 There are two actions, and retract is the default (*owner*).
 
 **Retract** hides the words and can be undone. cynapse replaces the message's text with one fixed
-value, `cynapse:removed`.
+value, `cynapse:removed` (*owner*).
 
 - It hides the text whatever was edited before. Withdrawing the text instead brings back the
   version before the last edit, which may be the secret that the edit took out.
@@ -154,7 +158,7 @@ the separate, explicit action, which erases each message.
 
 ### Existing data: start again
 
-cynapse opens a new store, and leaves `$CYNAPSE_HOME/cynapse.db` where it is. It neither imports
+cynapse opens a new store, and leaves `$CYNAPSE_HOME/cynapse.db` where it is (*owner*). It neither imports
 nor deletes that file.
 
 An import would date every message to the day of the import, with the real time attached beside
@@ -163,12 +167,21 @@ participant registrations, and cyberlegion registers its live units again when i
 
 ### The store is cynapse's own file
 
-It is `$CYNAPSE_HOME/cynapse.dna`, not the user's general DNA store. Asking with every voice then
-counts only those who write through cynapse, and an erasure, a copy or a check covers messages
-alone. `$CYNAPSE_HOME` still decides which store a runtime and its agents share.
+It is `$CYNAPSE_HOME/cynapse.dna`, not the user's general DNA store. In a shared store:
+
+- The right to erase is not limited to messages. An instance that lets `cynapse` erase lets it
+  erase the user's own notes too (tried).
+- Every change wakes whoever waits for messages, also a change that has nothing to do with them
+  (tried).
+- A copy, or later a share with another machine, takes the user's notes and the agents' messages
+  together.
+
+`$CYNAPSE_HOME` still decides which store a runtime and its agents share.
 
 The cost is that a message cannot connect to a datum in another DNA store. It keeps referring to
-outside things by reference shorthand (ADR-0002).
+outside things by reference shorthand (ADR-0002). Starting apart keeps the choice open: identities
+of two stores never clash, so joining them later is possible in principle, and taking messages out
+of a shared store is harder.
 
 ### The public contract changes once
 
@@ -248,10 +261,9 @@ between machines.
   store, where they could connect to anything there? Recommended: its own.
 - **Q2.** May `seq` and `handle#seq` go? Recommended: yes.
 - **Q3.** Is it right to ask with every voice? Recommended: yes.
-- **Q4.** May the existing store be left behind without an import? Recommended: yes.
-- **Q5.** Is DNA's service acceptable under the rule of no daemon? Recommended: yes.
-- **Q6.** Is replacing the text with `cynapse:removed` the right form of a retraction?
-  Recommended: yes.
+
+Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) were answered yes by the owner
+on 2026-12-23.
 
 ## Related
 
