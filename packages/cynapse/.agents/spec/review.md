@@ -11,7 +11,10 @@ cyber-truss, DNA and uni-agent-kit.
 Labels are stable. `I` is an **inconsistency** (two sources say different things). `M` is
 **missing** (a neighbour needs it, or the design promises it, and nothing defines or builds it).
 Each entry gives the evidence and a recommendation. Severity: **high** blocks a neighbour or is
-expensive to undo; **med** causes drift; **low** is bookkeeping.
+expensive to undo; **med** causes drift; **low** is bookkeeping. **Closed** entries keep their label
+and say what settled them.
+
+Rechecked on 2026-12-23 against cyberfleet ADR-0029 and ADR-0030 and its ship-crew plan.
 
 Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 
@@ -19,11 +22,11 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 
 | Label | Severity | One line |
 | --- | --- | --- |
-| [I1](#i1) | high | Who owns presence: cynapse, or the runtime |
-| [I2](#i2) | high | "Lease" means four different things; "claim" is a fifth word |
-| [I3](#i3) | high | Project address key: git common dir, forge node id, or cyberfleet's own |
-| [I4](#i4) | med | `wake` trait: "not built", "advice", and a CLI flag that does nothing |
-| [I5](#i5) | med | Who owns waiting: cyberlegion `mail await` or `cynapse entry wait` |
+| [I1](#i1) | closed | Who owns presence: the runtime |
+| [I2](#i2) | med | "Lease" means several things; cynapse's planned one is a coordination claim |
+| [I3](#i3) | high | Project address key: cynapse needs no project concept; `AGENTS.md` still claims one |
+| [I4](#i4) | med | `--wake` and `--membership fixed` are stored and never acted on |
+| [I5](#i5) | low | Who owns waiting: cyberlegion `mail await` or `cynapse entry wait` |
 | [I6](#i6) | high | `0.1.0` is declared a frozen contract while three breaking changes are queued |
 | [I7](#i7) | low | `cynapse.awaiting-reply` is a listed contract type that no code defines |
 | [I8](#i8) | high | `parent`, `subject` and `kind` each name two things |
@@ -31,50 +34,47 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 | [I10](#i10) | low | Status text is stale in four places |
 | [I11](#i11) | med | "Ledger", "combat log" and "mail" mean different things in different repos |
 | [I12](#i12) | med | cyberlegion `ack` is per message; cynapse read state is a forward-only cursor |
-| [I13](#i13) | high | Anyone can delete, yet cyberfleet puts authority records in cynapse as audit |
+| [I13](#i13) | med | Anyone can delete, so an audit record can be lost |
 | [I14](#i14) | med | Boundary pressure: state records used for facts another store could hold |
 | [I15](#i15) | med | Who registers roles and humans, and as what kind |
 | [I16](#i16) | low | ADR supersession is not marked on the superseded ADR |
 | [I17](#i17) | high | `CYNAPSE_PARTICIPANT` is cynapse's identity channel; no runtime sets it |
 | [I18](#i18) | low | "Hub" names two different things |
 | [I19](#i19) | low | cynapse's own fixtures model other projects' domains |
-| [I20](#i20) | med | Two channel-identity schemes coexist without a rule for which applies |
-| [M1](#m1) | high | No wait across channels |
-| [M2](#m2) | med | No way to remove a member or add one after create |
+| [I20](#i20) | closed | Which channel-identity scheme applies: subject key or anchor |
+| [I21](#i21) | low | "Claim" names several things |
+| [M1](#m1) | med | No wait across channels |
+| [M2](#m2) | med | No way to manage members after create, or to ask whom to ring for a channel |
 | [M3](#m3) | high | No strict identity or sender attribution |
-| [M4](#m4) | high | Leases and claims: no TTL, exclusivity, fencing or compare-and-set |
-| [M5](#m5) | high | No recipe for a project address, a subject-less work channel, or a ship queue |
+| [M4](#m4) | low | Coordination claims: no TTL, exclusivity, fencing or compare-and-set (deferred) |
+| [M5](#m5) | med | No recipe for a ship queue or a subject-less work channel |
 | [M6](#m6) | med | No registry, validation or thread type for consumer-defined types |
-| [M7](#m7) | med | Guide, compose and `cynapse.published` are unbuilt |
+| [M7](#m7) | med | `cynapse.published` is wanted and unbuilt; guide and compose are deferred |
 | [M8](#m8) | med | No versioning policy; error codes incomplete |
 | [M9](#m9) | med | No maintenance: backup, integrity check, retention, durability setting |
 | [M10](#m10) | low | `search` is not in the CLI; no edit-an-entry |
 | [M11](#m11) | high | Several sessions acting as one handle are undefined |
 | [M12](#m12) | med | No design for the hub, offline writers or access control |
-| [M13](#m13) | med | No mention concept, though cyberfleet relies on `@handle` |
+| [M13](#m13) | med | No mention concept, though cyberfleet relies on `@handle` to ping |
 | [M14](#m14) | med | The plugin ships no skills; `init-cynapse` is unbuilt |
 | [M15](#m15) | med | No behavioral spec, control-flow graph or scenario suite exists |
 | [M16](#m16) | med | No path to import existing cyberlegion mail |
 | [M17](#m17) | high | No confidentiality model for sensitive channels |
-| [M18](#m18) | med | No way to ask "which runtimes should hear about this channel" |
+| [M18](#m18) | closed | Folded into M2 |
 
 ---
 
 ## Inconsistencies
 
-### <a id="i1"></a>I1. Who owns presence (high)
+### <a id="i1"></a>I1. Who owns presence (closed)
 
-- `cynapse/AGENTS.md` settled decisions: "cynapse owns participant addressing and identity: addresses, standing/owner identity, **and presence**."
-- ADR-0002 and ADR-0011 list "leases and presence" as what cynapse stores.
-- ADR-0013 need 8: "Session liveness is asserted by the runtime, never measured by cynapse"; cynapse has "no presence leases or heartbeats."
-- Civitas 0002: "**Presence lives in the runtime.** cynapse may display it when the runtime publishes it." cyberlegion `unit/participants`: "cynapse never measures whether a session is alive."
-- cyberlegion also uses "presence" for a different thing: the stand-in session bound to a standing owner (`unit claim`).
+The runtime does. cynapse keeps a registration status (`live` or `retired`) that the runtime asserts,
+and never measures whether a session is alive (ADR-0013 §8, civitas 0002).
 
-**Recommend.** Treat ADR-0013 and civitas as the decision. cynapse stores a registration status
-(`live` or `retired`) that the runtime asserts. Remove "presence" from AGENTS.md, ADR-0002 and
-ADR-0011's lists (by a superseding note, see I16) and rename the status to "registration status" so it is not mistaken for presence.
+`AGENTS.md`, `CLAUDE.md`, ADR-0002, ADR-0011 and ADR-0013 were corrected in `50dd3c0`. Renaming `live`
+to `active` belongs to #72.
 
-### <a id="i2"></a>I2. "Lease" means four things; "claim" is a fifth word (high)
+### <a id="i2"></a>I2. "Lease" means several things (med)
 
 1. cynapse ADR-0006: a lease is a state record with TTL, exclusive flag, path patterns, `released_ts`, orphan repair, modelled on mcp_agent_mail. Not built (#80 "leases with read-time expiry").
 2. Civitas 0002: "Coordination claims live in cynapse. **Ownership leases live in the runtime.**" and "cynapse's planned lease … is built as a claim." cynapse's docs were not updated to say "claim".
@@ -82,38 +82,57 @@ ADR-0011's lists (by a superseding note, see I16) and rename the status to "regi
 4. `uni-agent-kit/packages/agent-harness/src/worktrees/lease.ts`: an exclusive-created git `locked` file holding `{library, leaseId, holder}`.
 5. `state set --kind lease` today is a free string with no behavior.
 
-Nothing says which of these cynapse is meant to provide, and (3) needs a **generation (fencing) check** that ADR-0006's design lacks.
+**Decided.** Ownership leases, such as (3), belong to the runtime (civitas 0002, cyberfleet ADR-0030 §3).
+cynapse's planned record is a **coordination claim**: advisory, with a TTL and path patterns. Both
+`AGENTS.md` files (cynapse and cyberlegion) say so. No consumer uses one yet, so it is not needed now
+rather than rejected (M4).
 
-**Recommend.** Rename cynapse's concept "claim" everywhere, as civitas already does. Decide in a new ADR whether cyberlegion's fenced service lease stays in the runtime (civitas says yes) or moves. Add a fencing token to the claim design only if a consumer outside cyberlegion needs it. See M4.
+**Still open.** ADR-0006, #80 and the docs site still say "lease" for the claim. Rename them when the
+claim is next touched. See I21 for the word "claim".
 
 ### <a id="i3"></a>I3. Project address key (high)
 
-- `cynapse/AGENTS.md:62`: "Project addressing lives here, including the derivation from the git common directory" (cites civitas 0004).
-- ADR-0013 §9: a repository's address channel is keyed by the forge's **native id** (`gh repo view --json id`). "The root commit SHA is not used."
-- Civitas 0004 says two clones resolve to two addresses.
-- cyberfleet ADR-0030 supersedes civitas 0004: the key is cyberfleet's, via a ship registry; `src/project-address.ts` is to be replaced.
-- cyberfleet test fixtures use `cynapse:acme/widget` with `keyScheme: 'cynapse'`; the code uses `KEY_SCHEME = 'cyberlegion'`.
-- cyberlegion's lease and endpoint specs key by project, so two projects with the same display name collide.
-- A repository with no hosted remote has no native id; ADR-0013 says cynapse registers an address, but gives no derivation.
+- `cynapse/AGENTS.md:62` and civitas 0004: project addressing lives in cynapse, derived from the git common directory.
+- ADR-0013 §9: a repository's address channel is keyed by the forge's native id. Nothing in it derives anything from git.
+- cyberfleet ADR-0030 §2 and §7: cyberfleet owns projects through its ship registry, and the handle is the participant's key. It supersedes both of those clauses of civitas 0004.
+- No cynapse source file has a project concept. The word appears only as an example of something an address channel can be keyed by.
 
-**Recommend.** Delete the git-common-dir line from AGENTS.md. State once, in the spec, that cynapse builds keys from `(store, nativeId)` and registers its own id for things with no store. Settle the no-remote case (see M5).
+**What would cynapse gain from knowing about projects?** Nothing found. Each job the concept was meant
+to do is already done without it:
 
-### <a id="i4"></a>I4. The `wake` trait (med)
+| Job | What does it |
+| --- | --- |
+| Two sessions meet in one channel for a repository | The repository is a subject, keyed by the forge's native id |
+| Send to a project's Captain | The handle, `cyberlegion/captain` |
+| Key the Captain's lease | The runtime takes the handle as an opaque string |
+| A repository with no remote, or a grouping only one tool knows | That tool passes its own store name and id, such as `cyberfleet` and the ship's id; `channelKey` accepts any store name |
+| List every channel of a project | The consumer that defines the project keeps the list, or tags the channels |
 
-- ADR-0005 lists "whether members are woken" as a trait. ADR-0013 keeps `ChannelTraits.wake` as "advice to the runtime."
-- Civitas 0001: "under this decision that trait is not built."
-- Code: `channel create --wake` stores it and nothing reads it (`types.ts:81`). cyberfleet's plan says "stored but not acted on."
-- cyberlegion's `unit/participants` lists "waking from cynapse's change token" as a non-goal.
+Knowing about projects would cost something. cynapse would have to pick one definition (a clone, a
+repository, a monorepo package, or several repositories), and the git common directory picks the clone,
+so two clones of one repository would never meet.
 
-**Recommend.** Keep it, but document it as advice only, and have the CLI help say so. If no runtime reads it within a release, remove it before it becomes a contract.
+**Recommend.** cynapse has subjects, not projects. Remove `AGENTS.md:62`, and ask civitas to mark the
+two clauses of 0004 superseded. Closes when both are done.
 
-### <a id="i5"></a>I5. Who owns waiting (med)
+### <a id="i4"></a>I4. Traits that do nothing (med)
+
+- `--wake`: ADR-0005 lists "whether members are woken" as a trait and ADR-0013 keeps it as advice to the runtime. Civitas 0001 says it is not built. The CLI help says "wake members when an entry lands", which cynapse never does. No runtime reads it.
+- `--membership fixed`: stored, and never enforced. `addMember` works the same on a fixed channel, and a non-member can post to it.
+- cyberfleet's plan notes that both are "stored but not acted on." ADR-0030 §4 decides waking by mention (M13), not by channel.
+
+**Recommend.** Remove both in the breaking release (I6), with a note on ADR-0005 and ADR-0013. `dev seed`
+sets both and needs updating. Add either back when a consumer needs it and something acts on it.
+
+### <a id="i5"></a>I5. Who owns waiting (low)
 
 - cyberlegion #153: `mail await` "stays in cyberlegion, built on `changes(since)` and entry reads."
-- cyberfleet ADR-0024 §5 uses `cynapse entry wait` on its address channel and asks for a cross-channel wait (G6).
-- Both are polling loops over the same `entries` and `changes` calls.
+- cyberfleet ADR-0024 §5 had roles block on `cynapse entry wait` on their address channels. ADR-0030 removed role inboxes, and a mention now wakes the session.
 
-**Recommend.** One of them is redundant. If cyberfleet calls cynapse directly (its stated design), cynapse needs the cross-channel wait (M1) and cyberlegion's await becomes a thin caller or is dropped.
+Both commands poll the same calls, but no role depends on waiting any more.
+
+**Recommend.** Keep `entry wait` for a reply in one thread. Whether `mail await` becomes a thin caller is
+cyberlegion's choice in #153.
 
 ### <a id="i6"></a>I6. A frozen contract with breaking changes queued (high)
 
@@ -183,14 +202,16 @@ Gaps: reading message 7 without having read message 5; acking out of order; a no
 
 **Recommend.** Say plainly in the spec that cynapse has no per-message read state, only "up to here" plus owner-set `handled`. Check that `appendUnless` (compare-and-set on append) is enough for the "exactly one handler" case or add compare-and-set to tags.
 
-### <a id="i13"></a>I13. Anyone can delete, but authority lives here (high)
+### <a id="i13"></a>I13. Anyone can delete an audit record (med)
 
 - ADR-0014: "There is no permission check" on deleting entries or channels; `--as` is a claim.
 - Cyberfleet `design/authority.md:56`: "Authority records live in cynapse, in the channel and its metadata." Its model says "the channel holds the audit record, never the authority."
 - Only `cynapse.*` entries are undeletable, and consumer decision entries (`sdd.decision`, `delegation.record`) are not.
-- cyberlegion #154: `mail send` stamped another live unit as the sender. cyberlegion #153 dropped authenticated `--as`; cynapse #81 asks for a strict mode.
+- cyberlegion #154 (`mail send` stamped another live unit as the sender) is fixed. cyberlegion #153 dropped authenticated `--as`; cynapse #81 asks for a strict mode.
 
-So the audit trail for a decision can be tombstoned by anyone willing to claim an identity, and the tombstone logs the claimed name.
+So anyone willing to claim an identity can tombstone the record of a decision, and the tombstone logs the
+claimed name. This loses audit, not authority: authority comes from the Council's own words, relayed as
+turns, and never from a stored entry.
 
 **Recommend.** Decide whether the tombstone log is enough audit (ADR-0014 argues yes) and say so in cyberfleet's authority doc. Offer a per-type protection (an entry type can be marked non-deletable by its channel's owner) if cyberfleet needs more. See M3, M17.
 
@@ -236,48 +257,81 @@ ADR-0003 and ADR-0007 use "hub" for the future sync owner of `seq`. cyberlegion'
 
 **Recommend.** Rename the seeded types to a neutral namespace (`example.*`).
 
-### <a id="i20"></a>I20. Two channel-identity schemes (med)
+### <a id="i20"></a>I20. Two channel-identity schemes (closed)
 
-ADR-0012 says every channel is keyed by its subject. The code still derives a branched channel's id as `UUIDv5(anchor entry id)` (`sqlite.ts:419`) and a keyed channel's as `UUIDv5(key)` (`:421`). So a thread or arbitration channel has no subject key, `channel resolve` cannot find it, and cyberfleet's thread type (R9) has nowhere to live except on the anchor entry.
+ADR-0012 says every channel is keyed by its subject, while a branched channel's id is `UUIDv5(anchor entry id)`.
 
-**Recommend.** State the rule: subject-keyed channels for things that exist elsewhere, anchor-derived for conversation branches, and nothing else. Say whether a branched channel may also gain a subject key.
+**Decided.** Both stay, and which one applies follows from what the channel is about:
+
+- Something that exists elsewhere, such as an issue or a repository: key it by the subject.
+- A branch of a conversation: key it by the anchor entry.
+
+This is the default and not a restriction. A branch may gain a subject later, as when a side discussion
+becomes an issue: `addSubject` adds the key as an alias, the channel keeps its id, and `channel resolve`
+then finds it by the subject.
+
+### <a id="i21"></a>I21. "Claim" names several things (low)
+
+1. A coordination claim: "I am working on these files" (I2, M4).
+2. A session claiming to act as a participant (ADR-0013 need 2, cyberlegion `unit claim`).
+3. An unverified identity: "`--as` is a claim" (ADR-0014).
+4. Taking a mission from the graph (`sdd.graph.claim` in `dev seed`).
+
+**Recommend.** Use "claim" only for the first. Say a session "acts as" a participant, `--as` is
+"unverified", and a mission is "taken".
 
 ---
 
 ## Missing
 
-### <a id="m1"></a>M1. Wait across channels (high)
+### <a id="m1"></a>M1. Wait across channels (med)
 
-`entry wait` covers one thread. cyberfleet G6 asks for `unread --wait` or `changes --wait` to block until anything arrives for a participant. Without it each runtime writes its own poll loop (I5).
+`entry wait` covers one thread. cyberfleet G6 asks for `unread --wait` or `changes --wait` to block until
+anything arrives for a participant. Useful, and no longer blocking: ADR-0030 removed role inboxes and a
+mention wakes the session (I5).
 
-### <a id="m2"></a>M2. Members after create (med)
+### <a id="m2"></a>M2. Members after create, and whom to ring (med)
 
-`addMember` exists; there is no remove and no CLI verb for add outside `channel create`. cyberfleet G7 cites #75, which is now "regroup CLI verbs," so the request is not tracked. Needed: `member add|remove|list`, with role changes written as entries.
+`addMember` exists; there is no remove and no CLI verb for add outside `channel create`. cyberfleet G7
+cites #75, which is now "regroup CLI verbs," so the request is not tracked. Needed:
+`channel member add|remove|list`, with role changes written as entries.
+
+The list should also answer what a runtime asks before waking anyone (formerly M18): each member's
+registered participant, and who registered it. The calls exist separately today, and no single call or
+recipe joins them.
 
 ### <a id="m3"></a>M3. Strict identity and sender attribution (high)
 
 #81 (strict `--as`), cyberlegion #154 (spoofed sender), cyberfleet G8. No design says what "strict" means: registered names only? only ids? a runtime-signed token? ADR-0013 defers real checks to the hub.
 
-### <a id="m4"></a>M4. Claims (high)
+### <a id="m4"></a>M4. Coordination claims (low, deferred)
+
+Deferred until a consumer needs one; #80 stays open.
 
 Designed in ADR-0006, unbuilt (#80). Missing from the design: how expiry works with no daemon ("read-time expiry" in #80), a fencing token, compare-and-set on `setState` (#79), an owner for orphan repair, and how it differs from cyberlegion's service lease (I2).
 
-### <a id="m5"></a>M5. Addresses with no obvious key (high)
+### <a id="m5"></a>M5. Channels with no obvious key (med)
 
-- A repository with no hosted remote, and a folder (ADR-0012 says cynapse "registers an address"; `registerAddress` is not idempotent per cyberfleet's plan).
-- A work channel with no external subject (a prompt with no issue), cyberfleet ADR-0023 open dependency.
-- A ship's queue channel versus the repository's address channel (ADR-0030).
-- Two clones of one repository (I3).
+- **A ship's queue channel.** It must not collide with the repository's address channel. ADR-0030 leaves its key open.
+- **A work channel with no external subject**, such as a prompt with no issue. cyberfleet's plan puts it off its critical path.
 
-Each needs a defined key recipe and a test that two callers derive the same channel.
+A project address and two clones of one repository were listed here. ADR-0030 settles both (I3).
+
+**Recommend.** Document one recipe for both: a consumer keys the channel under its own store name, such as
+`cyberfleet` with `<ship>/queue`. `channelKey` accepts this today, and a test should show that two callers
+derive the same channel.
 
 ### <a id="m6"></a>M6. Consumer types (med)
 
 ADR-0005 makes types consumer-defined, so cynapse cannot validate payloads. Missing: how a consumer declares its types (cyberfleet F3 needs `delegation.record`, `pod.report`, `pr.ready`, `trunk.moved`, `pr.escalation`, `fleet.dispute`), a collision check between namespaces, and a **thread type** carried on the anchor entry (cyberfleet R9, `design/lifecycle.md:78`). Also #76: opening a subject's channel with another type silently keeps the first.
 
-### <a id="m7"></a>M7. Guide, compose, `cynapse.published` (med)
+### <a id="m7"></a>M7. `cynapse.published`, guide and compose (med)
 
-ADR-0010 and ADR-0011 are accepted and unbuilt: no composition API, no change-feed merge, no `cynapse.published` shape. cyberfleet ADR-0023 §3 already depends on `cynapse.published`; its shape becomes a contract the day it ships.
+ADR-0010 and ADR-0011 are accepted and unbuilt. They hold three pieces with different urgency:
+
+- **`cynapse.published` (med):** the record that something was written back to its own store. cyberfleet ADR-0023 §3 depends on it. Its shape becomes a contract the day it ships.
+- **"Blocked by" links across stores (low):** cyberfleet's plan needs them only across GitHub organizations, where sub-issues are not supported.
+- **Guide and compose (deferred):** no consumer asks for a composition API or a merged change feed.
 
 ### <a id="m8"></a>M8. Versioning and errors (med)
 
@@ -293,7 +347,11 @@ Backup, integrity check, vacuum, export (#86); a `synchronous = FULL` setting (#
 
 ### <a id="m11"></a>M11. Many sessions, one handle (high)
 
-cyberfleet ADR-0030: "Any number of sessions may act as one handle," and a mention wakes every live session acting as it. cyberlegion fails loud on a shared handle, ADR-0033 allows one lease holder per key, and cynapse `resolveAddress` returns one participant or fails. ADR-0013 puts "which session acts as the role" in the runtime and says the cursor belongs to the participant. Not defined: two sessions reading the same role's cursor at once (each marks the other's reads), and whether `handled` needs a holder.
+cyberfleet ADR-0030 §1 and §4 make this intended: "any number of sessions may act as one handle," and a
+mention wakes every live one. A lease fences writes and does not route.
+
+Not defined: the read cursor belongs to the participant, so two sessions acting as one handle share it, and
+one can mark the other's messages as read. Nor whether `handled` needs a holder.
 
 ### <a id="m12"></a>M12. Hub, offline writers, access control (med)
 
@@ -301,7 +359,11 @@ ADR-0003: entries from an offline writer "wait without a `seq`"; "that flow isn'
 
 ### <a id="m13"></a>M13. Mentions (med)
 
-cyberfleet relies on `@<ship>/captain` mentions and waking every live session behind a handle. cynapse has no mention concept (not in ADR-0005 or ADR-0013, nor in the code). Decide: an entry field (`mentions: [participantId]`) so `unread` can surface it, or a convention the runtime parses.
+ADR-0030 §4: a mention is a ping. The runtime wakes every live session acting as the handle, and starts one
+only when the post needs an answer. cynapse has no mention concept (not in ADR-0005 or ADR-0013, nor in the code).
+
+**Recommend.** An entry field, `mentions: [participantId]`, so `unread` can surface it and no runtime parses
+text. cynapse records the mention; the runtime does the waking.
 
 ### <a id="m14"></a>M14. The plugin ships nothing (med)
 
@@ -319,17 +381,19 @@ cyberlegion stage 2 and 3 move traffic and retire the hub mailboxes. Nothing def
 
 cyberfleet puts authority records and escalations in cynapse "never on a public tracker." The database is a single local file readable by every process of the user, with no per-channel access control. Nothing says whether that is acceptable (local trust), whether channels can be encrypted, or what happens when the hub arrives (M12).
 
-### <a id="m18"></a>M18. From channel to runtimes (med)
+### <a id="m18"></a>M18. From channel to runtimes (closed)
 
-cyberlegion #7 is described three ways (observer isolation, ringing the runtimes of a channel's members, routing mail to the owner). A runtime that wants to wake the right sessions for a channel needs: the channel's members, each member's registered participant, and who registered it (`participants({registeredBy})`). The calls exist separately; no recipe or single call gives a runtime "who to ring for this entry."
+Folded into [M2](#m2).
 
 ---
 
 ## Suggested order
 
-1. **I6, I8, M8**: one breaking release (async, renames, error codes) so neighbours adapt once.
-2. **I1, I2, I3, I9**: one docs pass fixing AGENTS.md, ADR status lines and links.
+1. **I6, I8, I4, M8**: one breaking release (async, renames, dead traits, error codes) so neighbours adapt once.
+2. **I2, I3, I9, I21**: one docs pass fixing AGENTS.md, ADR status lines, terms and links.
 3. **I17, I15, M3**: the identity contract (environment, registrars, strict `--as`).
-4. **M1, M2, M13, M18**: the pieces cyberfleet needs to call cynapse directly.
-5. **M4, M11, I13, M17**: claims and the confidentiality decision; each needs an ADR before code.
+4. **M13, M2, M5, M7** (`cynapse.published` only), then **M1**: the pieces cyberfleet needs to call cynapse directly.
+5. **M11, M17, I13**: shared handles and the confidentiality decision; each needs an ADR before code.
 6. **M15**: write the behavioral nodes as each of the above lands.
+
+Deferred until a consumer needs them: **M4**, and guide and compose in **M7**.
