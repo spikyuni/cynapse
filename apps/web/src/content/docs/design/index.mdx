@@ -22,7 +22,7 @@ credentials. See [A network of subjects](/cynapse/design/scope/#a-network-of-sub
 ### cynapse
 
 cynapse holds what none of those stores can: [channels](/cynapse/concepts/channels/) of
-immutable [entries](/cynapse/concepts/entries/) in `seq` order, with threads, per-reader
+[entries](/cynapse/concepts/entries/) in the order recorded, with threads, per-reader
 [cursors](/cynapse/concepts/read-state/), [tags](/cynapse/concepts/types-tags-traits/) and
 [state records](/cynapse/concepts/state-and-lifecycle/). It owns
 [participant](/cynapse/concepts/participants/) addressing and identity. For facts it
@@ -46,10 +46,10 @@ acts as a role, and resolves native IDs from the stores. See
 
 ### Storage
 
-One stock SQLite file per machine, outside any repository, shared by every process with
-no daemon. Past one machine, a hub will own `seq`. Only distilled results, such as an ADR
-or a reconciled channel's summary, reach a repository. See
-[Storage](/cynapse/concepts/storage/).
+A [DNA](https://github.com/cyberuni/dna) store of cynapse's own, outside any repository, shared by every
+process on the machine. DNA's service starts and stops by itself. Sharing between machines waits for DNA's
+design for it. Only distilled results, such as an ADR or a reconciled channel's summary, reach a
+repository. See [Storage](/cynapse/concepts/storage/).
 
 ## The rules
 
@@ -58,12 +58,11 @@ or a reconciled channel's summary, reach a repository. See
    ([ADR-0011](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0011-cynapse-stores-only-what-no-other-store-can.md)).
 2. **cynapse holds no credentials and never calls a store.** Auth, rate limits and APIs stay
    with the consumer (ADR-0011).
-3. **Entries never change.** An edit, a retraction or a later tag is a new entry. Every
-   metadata change is written as an entry too
-   ([ADR-0003](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0003-entry-identity-and-order.md)).
-4. **Each channel has one order owner.** `seq` is arrival order with no gaps: SQLite's write
-   transaction on one machine, the hub beyond it
-   ([ADR-0007](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0007-stock-sqlite-outside-the-repository.md)).
+3. **What was said is recorded once.** A later tag, edit, retraction or change to a channel is a new fact
+   beside it, and DNA records who made it and when
+   ([ADR-0015](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0015-rebuild-on-dna.md)).
+4. **The order of a channel is the order DNA recorded its entries.** cynapse writes no sequence number
+   (ADR-0015).
 5. **A channel is keyed by its subject, with no type in the key.** Everyone working on #12
    meets in #12's one channel
    ([ADR-0012](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0012-channels-are-keyed-by-subject.md)).
@@ -82,18 +81,17 @@ or a reconciled channel's summary, reach a repository. See
 Most choices can be revisited cheaply. These can't, because their values are written into
 every entry or relied on by every consumer:
 
-- the entry `id` shape (UUIDv7) and per-channel `seq`;
-- channel identity as a UUID, derived from an anchor or a key;
+- a store of cynapse's own, ids minted by DNA, and no `seq`;
+- how a retraction is written, and the followers named on each entry;
 - the channel key: a subject's native ID, with no type;
 - the key format cynapse builds from a store and a native ID;
-- participant IDs derived from registration keys;
 - where traffic goes: work traffic on the work channel, direct traffic on the address
   channel;
 - cynapse holding no credentials and never calling another store;
 - cynapse never waking anyone and never measuring session liveness.
 
 Cheap to revisit: relation names, the write-back triggers, how a reference shorthand
-renders, the storage engine and the hub technology behind the `Store` interface.
+renders, and which participants' words count.
 
 ## Read on
 

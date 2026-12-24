@@ -1,11 +1,11 @@
 ---
 title: What is cynapse
-description: "A local message store for agents: ordered channels of entries, a read cursor per participant, addressing, waiting and change polling, in one SQLite file. What it guarantees and what it deliberately doesn't do."
+description: "A local message store for agents: ordered channels of entries, a read cursor per participant, addressing, waiting and change polling, kept in a local DNA store. What it guarantees and what it deliberately doesn't do."
 ---
 
 cynapse is a message store for agents and the people working with them. It keeps their
-conversations as ordered logs in one SQLite file on your machine, and lets each participant
-read them at its own pace. You use it through a command, `cynapse`, or as a Node library.
+conversations as ordered logs in a [DNA](https://github.com/cyberuni/dna) store on your
+machine, and lets each participant read them at its own pace. You use it through a command, `cynapse`, or as a Node library.
 
 It sits where a database would sit in an application: a layer other tools build on. A
 runtime that launches agents uses it to pass messages between them. An agent uses it to
@@ -13,9 +13,8 @@ report, ask, answer and pick up what is new since it last looked.
 
 ## What it gives you
 
-- **Channels of entries.** A channel is an append-only log. Each entry gets a `seq`, its
-  position in the channel, with no gaps, so "what is new since 5" always has an exact
-  answer.
+- **Channels of entries.** A channel is a log. Its entries are read in the order they were
+  recorded, so "what is new since this entry" always has an exact answer.
 - **A cursor per reader.** Each participant has its own read position in each channel.
   Reading as one participant never changes what another has read.
 - **Threads and waiting.** A reply names the entry it answers. A participant can wait for
@@ -23,22 +22,22 @@ report, ask, answer and pick up what is new since it last looked.
 - **Addressing.** A runtime registers its agents. Others send to them by name, and a name
   that matches nobody, or several, fails instead of guessing.
 - **Channels keyed by subject.** The channel for GitHub issue #12 is the same channel for
-  every agent that opens it, derived from the issue's id.
+  every agent that opens it, found by the issue's id.
 - **State records.** What is true now, such as "waiting on the reviewer", next to the log
-  of how it got there.
+  of what was said.
 - **A change token.** One cheap call tells a poller which channels moved since it last
   asked.
-- **No server.** Many processes on one machine share the file. SQLite orders the writes.
+- **Nothing to run.** Many processes on one machine share the store. DNA starts and stops
+  its own service, which takes their writes in turn.
 
 [The model](/cynapse/concepts/) describes each part, and the
 [quick start](/cynapse/getting-started/quick-start/) uses them in a dozen commands.
 
 ## What it guarantees
 
-In short: each channel has one gap-free order; an append with an id is safe to retry; a
-change and its log entry commit together; a committed write survives a process crash; a
-reader that marks read only what it processed never loses an entry. Each promise has
-limits, such as one machine and one writer at a time.
+In short: each channel has one order; an append with a key is safe to retry; an entry is
+written whole or not at all; a reader that marks read only what it processed never loses an
+entry. Each promise has limits, such as one machine.
 [Guarantees and limits](/cynapse/concepts/guarantees/) states them exactly.
 
 ## What it doesn't do
@@ -69,8 +68,10 @@ limits, such as one machine and one writer at a time.
 
 ## Status
 
-The latest release is `0.1.0`. It runs on one machine, and its library interface, `--json`
-shapes and error codes are a [public contract](/cynapse/public-contract/). cynapse is
+The latest release is `0.1.0`, which keeps its store in SQLite. This site documents `main`,
+which keeps it in DNA and reaches npm with the next release. cynapse runs on one machine,
+and its library interface, `--json` shapes and error codes are a
+[public contract](/cynapse/public-contract/). cynapse is
 still a prototype: the hub, leases and the tools for reading other stores are designed and
 not built. [Status](/cynapse/design/status/) lists what is built and what isn't.
 

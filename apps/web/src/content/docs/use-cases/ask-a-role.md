@@ -27,21 +27,20 @@ the same thread.
 
 **Main flow**
 
-1. The asker sends the question to the role by name. cynapse resolves the name to one live
+1. The asker sends the question to the role by name. cynapse resolves the name to one active
    participant and appends the question to its address channel.
-2. The asker records that an answer is owed, as a `cynapse.awaiting-reply` state record,
-   when the wait must outlive its own session.
-3. The role lists the unread entries on its address channel.
+2. The question names the role in `awaits`, so it stays owed an answer however long that
+   takes.
+3. The role lists what waits for its answer.
 4. The role replies, naming the question as the parent.
 5. The role tags the question `cynapse.handled` and moves its cursor to the last entry it
    processed.
 6. The asker's `entry wait` returns the reply. An asker that wasn't waiting sees the reply in
-   its `unread`, because it follows every thread it wrote in.
-7. The asker resolves the state record.
+   its `unread`, because it follows replies to what it wrote.
 
 **Alternatives**
 
-- **1a. The name matches several live participants.** The send fails with exit `4` and lists
+- **1a. The name matches several active participants.** The send fails with exit `4` and lists
   the candidates. The asker narrows by kind or sends to an id.
 - **1b. The name matches nobody.** The send fails with exit `5`; nothing is created.
 - **3a. A different session plays the role now.** It reads with the role's id, so it sees the
@@ -54,58 +53,48 @@ the same thread.
 **Given** a runtime registered `reviewer` and `builder`, and `$REVIEWER` and `$BUILDER` hold
 their ids ([Use the CLI](/cynapse/guides/cli/#1-register-the-participants) shows how).
 
-**When** the builder asks, and records that an answer is owed:
+**When** the builder asks, and awaits an answer:
 
 ```console
-$ cynapse --as "$BUILDER" entry send reviewer --type demo.ask --body "Is the login fix safe to merge?"
-sent reviewer#4  01a11491-948e-70d2-aec3-e21192b899a0
-
-$ cynapse --as "$BUILDER" state set reviewer ask-merge --kind cynapse.awaiting-reply \
-    --status open --subject "$REVIEWER" --entry reviewer#4
-reviewer  ask-merge  cynapse.awaiting-reply  open → cd604701-2518-512b-b65e-7253e252004f
+$ cynapse --as "$BUILDER" entry send reviewer --type demo.ask --body "Is the login fix safe to merge?" \
+    --awaits "$REVIEWER"
+sent jkn7j90t/134 to reviewer
 ```
 
-**Then** the question is unread on the reviewer's address channel:
+**Then** the question waits on the reviewer:
 
 ```console
-$ cynapse --as "$REVIEWER" entry list reviewer --unread --exclude-type 'cynapse.*'
-reviewer#4  2026-10-07T04:14:07.502Z  67b14d3c-5255-5994-8da9-c8f40f6a1dd9  demo.ask  Is the login fix safe to merge?
+$ cynapse --as "$REVIEWER" awaiting
+jkn7j90t/134  reviewer  2026-12-24T11:14:31.569243Z  jkn7j90t/109  demo.ask  Is the login fix safe to merge?
 ```
 
 **When** the reviewer answers, marks the question handled, and marks what it read:
 
 ```console
-$ cynapse --as "$REVIEWER" entry append reviewer --type demo.answer --parent reviewer#4 \
+$ cynapse --as "$REVIEWER" entry append reviewer --type demo.answer --parent jkn7j90t/134 \
     --body "Yes. Merge after CI."
-appended reviewer#6  01a11491-9877-7097-987f-94b98ecff01e
+appended jkn7j90t/143 to reviewer
 
-$ cynapse --as "$REVIEWER" tag reviewer#4 cynapse.handled
-reviewer#4 tags: cynapse.handled
+$ cynapse --as "$REVIEWER" tag jkn7j90t/134 cynapse.handled
+jkn7j90t/134 tags: cynapse.handled
 
-$ cynapse --as "$REVIEWER" read reviewer --to 7
-cd604701-2518-512b-b65e-7253e252004f has read reviewer up to seq 7
+$ cynapse --as "$REVIEWER" read reviewer --to jkn7j90t/143
+jkn7j90t/88 has read reviewer up to jkn7j90t/143
 ```
 
-The state record and the tag were written as entries too (`#5` and `#7`), so the reply is
-`#6`.
-
-**Then** the builder sees the reply, gets it from `entry wait`, and closes the record:
+**Then** the builder sees the reply and gets it from `entry wait`:
 
 ```console
 $ cynapse --as "$BUILDER" unread
-builder  3 unread
 reviewer  1 unread
 
-$ cynapse --as "$BUILDER" entry wait reviewer#4 --timeout 30
-reviewer#6  demo.answer  by cd604701-2518-512b-b65e-7253e252004f
-id: 01a11491-9877-7097-987f-94b98ecff01e
-created: 2026-10-07T04:14:08.503Z  recorded: 2026-10-07T04:14:08.503Z
-parent: reviewer#4  root: reviewer#4
+$ cynapse --as "$BUILDER" entry wait jkn7j90t/134 --timeout 30
+jkn7j90t/143  demo.answer  by jkn7j90t/88
+channel: reviewer
+recorded: 2026-12-24T11:14:35.418736Z
+parent: jkn7j90t/134  root: jkn7j90t/134
 
 Yes. Merge after CI.
-
-$ cynapse --as "$BUILDER" state set reviewer ask-merge --kind cynapse.awaiting-reply --status resolved
-reviewer  ask-merge  cynapse.awaiting-reply  resolved
 ```
 
 ## Scenario: the name is ambiguous
@@ -116,9 +105,9 @@ reviewer  ask-merge  cynapse.awaiting-reply  resolved
 
 ```console
 $ cynapse --as "$BUILDER" entry send reviewer --type demo.ask --body "Who reviews docs?"
-error: "reviewer" names 2 live participants; address one by its id:
-  1ab640e6-4790-5942-a144-64b3b240e8c9  human  reviewer  registered by e9a77654-ebf5-59bc-a281-0903b941231e
-  cd604701-2518-512b-b65e-7253e252004f  agent  reviewer  registered by e9a77654-ebf5-59bc-a281-0903b941231e
+error: "reviewer" names 2 active participants; address one by its id:
+  jkn7j90t/153  human  reviewer  registered by jkn7j90t/67
+  jkn7j90t/88  agent  reviewer  registered by jkn7j90t/67
 help: pass one of the candidates by id, or a more specific name
 ```
 
@@ -126,7 +115,7 @@ help: pass one of the candidates by id, or a more specific name
 
 ```console
 $ cynapse participant resolve reviewer --kind agent
-cd604701-2518-512b-b65e-7253e252004f  agent  reviewer  live  registered by e9a77654-ebf5-59bc-a281-0903b941231e  address reviewer
+jkn7j90t/88  agent  reviewer  active  registered by jkn7j90t/67  address reviewer
 ```
 
 ## Related

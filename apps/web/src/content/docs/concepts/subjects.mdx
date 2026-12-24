@@ -27,17 +27,18 @@ the participant's address channel. There are no separate mailboxes or DMs
 
 ## Channels keyed by subject
 
-A channel keyed by a subject gets its id from the subject's **native id** in its store:
+A channel keyed by a subject is found by the subject's **native id** in its store:
 GitHub's `node_id`, Asana's `gid`, Linear's UUID. Pass the store and the native id, and
-cynapse builds the key `subject:<store>:<nativeId>` and the channel id `UUIDv5(key)`:
+cynapse builds the key `subject:<store>:<nativeId>` and keeps it as a second name of the
+channel:
 
 ```console
 $ cynapse --as builder channel create gh:acme/app/12 --store gh --native-id I_kwDOAbc012 \
     --type demo.issue --title "Login fails after reset"
-created gh:acme/app/12  demo.issue  active  1 entries  Login fails after reset
+created gh:acme/app/12  demo.issue  active  0 entries  Login fails after reset
 
 $ cynapse channel resolve --store gh --native-id I_kwDOAbc012
-gh:acme/app/12  demo.issue  active  1 entries  Login fails after reset
+gh:acme/app/12  demo.issue  active  0 entries  Login fails after reset
 ```
 
 - **The key has no type.** Creating the channel again from the same subject returns it,
@@ -76,21 +77,19 @@ add or remove the `cynapse.handled` tag on its entries
 - Something with no native id, such as a folder, gets an address cynapse mints:
   `channel create --kind address --owner <participant>` without `--store`. Each call makes a
   new channel.
-- `channel owner <channel> <participant>` changes the owner, logged as
-  `cynapse.channel.owner-changed`.
+- `channel owner <channel> <participant>` changes the owner.
 
 The owner of an address channel is also a member of it, with role `owner`, so the channel
 appears in the owner's `unread` ([Read state](/cynapse/concepts/read-state/#unread)).
 Creating the channel adds the owner as a member, and `channel owner` makes the new owner a
-member with role `owner` and changes the old owner's role to `member`. Each change is
-logged as `cynapse.member.joined`.
+member with role `owner` and changes the old owner's role to `member`.
 
 ## Related
 
 - CLI: [`channel create`](/cynapse/cli/channel/#cynapse-channel-create),
   [`channel resolve`](/cynapse/cli/channel/#cynapse-channel-resolve),
   [`channel add-key`](/cynapse/cli/channel/#cynapse-channel-add-key)
-- API: [`channelKey`, `channelIdOf`](/cynapse/api/ids/#subjects), [`Store`](/cynapse/api/store/)
+- API: [`channelKey`](/cynapse/api/#subject-keys), [`Store`](/cynapse/api/store/)
 - Design: [What cynapse stores](/cynapse/design/scope/), for subjects and relations across
   stores
 - Decision: [ADR-0012](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0012-channels-are-keyed-by-subject.md)

@@ -1,16 +1,27 @@
 ---
 title: Install
-description: "Install the cynapse CLI or library, choose where the database lives, and set who you act as."
+description: "Install the cynapse CLI or library, choose where the store lives, and set who you act as."
 ---
 
 cynapse ships as one npm package, `cynapse`, which holds both the `cynapse` command and the
-library. The latest release is `0.1.0`.
+library. The latest release is `0.1.0`, which keeps its store in SQLite. This site
+documents `main`, which keeps it in [DNA](https://github.com/cyberuni/dna) and reaches npm
+with the next release. Until then, [run from source](#run-from-source).
 
 ## Requirements
 
-- **Node.js 22.13 or later.** cynapse uses Node's built-in `node:sqlite`, so there is no
-  native module to build and no database server to run.
-- A local filesystem for the database. Every process that shares a store runs on the same
+- **Node.js 22.13 or later,** on Linux or macOS.
+- **The `dna` program.** cynapse keeps its store in DNA and never installs it for you.
+  Install it with:
+
+  ```bash
+  curl -fsSL https://cyberuni.github.io/dna/install.sh | sh
+  ```
+
+  **DNA has no release yet,** so this script has nothing to install. Until it does, build
+  `dna` from its [repository](https://github.com/cyberuni/dna), then put it on the `PATH`
+  or name it in `$DNA_PROGRAM`. `dna update` keeps an installed one current.
+- A local filesystem for the store. Every process that shares a store runs on the same
   machine ([Guarantees](/cynapse/concepts/guarantees/#concurrency)).
 
 ## Install the CLI
@@ -24,7 +35,7 @@ cynapse --version
 0.1.0
 ```
 
-To try it without installing, run `npx cynapse --version`.
+That is the published release. To try it without installing, run `npx cynapse --version`.
 
 ## Install the library
 
@@ -38,15 +49,12 @@ The package is ESM only and ships its own types. Import from `cynapse`:
 import { openStore } from 'cynapse'
 ```
 
-On Node 22, loading `node:sqlite` prints an experimental warning on stderr. The CLI hides
-it. A library user can hide it too ([Library API](/cynapse/api/)).
-
 ## Choose where the data goes
 
-The store is one SQLite file:
+The store is one DNA store file:
 
 ```text
-$CYNAPSE_HOME/cynapse.db        # CYNAPSE_HOME defaults to ~/.cynapse
+$CYNAPSE_HOME/cynapse.dna       # CYNAPSE_HOME defaults to ~/.cynapse
 ```
 
 - `--db <path>` picks another file for one command.
@@ -70,7 +78,7 @@ export CYNAPSE_PARTICIPANT=alice
 ```
 
 `--as` takes a participant's id. A name the store hasn't seen becomes a new participant on
-first use. Registered participants have UUID ids; [Use the CLI](/cynapse/guides/cli/) shows
+first use. A registered participant's id is minted by DNA; [Use the CLI](/cynapse/guides/cli/) shows
 how to look one up. Examples on this site that leave out `--as` assume
 `CYNAPSE_PARTICIPANT` is set.
 
@@ -82,15 +90,16 @@ To run the code on `main`:
 git clone https://github.com/spikyuni/cynapse.git
 cd cynapse
 pnpm install
+pnpm build
 pnpm cynapse dev --help        # the CLI, run from source
 ```
 
-This site documents `main`. A feature marked "added after 0.1.0" works from source and
-reaches npm with the next release.
+`pnpm cynapse dev <command>` runs a command from source, where the examples on this site
+say `cynapse <command>`.
 
 ## Optional extras
 
-- **The viewer.** `cynapse gui` opens a read-and-triage web viewer on the same database. It
+- **The viewer.** `cynapse gui` opens a read-and-triage web viewer on the same store. It
   needs `@spikyuni/cynapse-gui` installed next to cynapse ([`gui`](/cynapse/cli/gui/)).
 - **The agent plugin.** The package is also an agent plugin for Claude Code, Cursor, Codex
   and Agent Plugins clients. It ships no skills yet, so installing it as a plugin adds

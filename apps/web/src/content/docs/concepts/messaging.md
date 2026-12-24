@@ -27,7 +27,7 @@ Whoever joins the work later reads the whole exchange in one place.
 
 A runtime registers each participant under a key such as `cyberlegion:role/reviewer`
 ([Participants](/cynapse/concepts/participants/#registration)).
-`cynapse entry send <name>` and `resolveAddress(name)` match the name exactly against live
+`cynapse entry send <name>` and `resolveAddress(name)` match the name exactly against active
 participants' ids, names, and their address channels' handles:
 
 - exactly one match: the message goes to its address channel;
@@ -40,16 +40,15 @@ reading as it, so the role's backlog waits until some session reads it.
 
 ## Conversations
 
-A reply is an entry whose `parent` is the message it answers, in the same channel. The
-whole conversation is `entry list <channel> --root <entry>`. **A conversation lives in the
-channel where it began.** It never alternates between two channels, because a split
-conversation can't be read as one.
+A reply is an entry whose `parent` is the message it answers. The thread within a channel is
+`entry list <channel> --root <entry>`. A reply may sit in another channel, but **keep a
+conversation in the channel where it began**: a split conversation can't be read as one.
 
 On a work channel, both parties are members, so each sees the other's replies in their own
 `unread`. A direct message is different: the addressee owns its address channel and is a
-member of it, but the asker isn't. So a participant **follows every thread they wrote in**, and `unread`
-counts replies in followed threads too. Nothing is stored for this; it is derived from the
-entries ([Followed threads](/cynapse/concepts/read-state/#followed-threads)).
+member of it, but the asker isn't. So each entry names who follows it, the author it answers
+among them, and `unread` counts what you follow
+([Followed threads](/cynapse/concepts/read-state/#followed-threads)).
 
 ## Reading your own address channel
 
@@ -57,29 +56,29 @@ The owner of an address channel is a member of it, with role `owner`, so **direc
 show in the owner's `unread`** like any other channel's entries. List them with:
 
 ```bash
-cynapse --as "$REVIEWER" entry list reviewer --unread --exclude-type 'cynapse.*'
+cynapse --as "$REVIEWER" entry list reviewer --unread
 ```
 
 A runtime notices new direct messages through the change token, below.
 
 ## Waiting for an answer
 
-`cynapse entry wait <entry> --timeout <seconds>` polls the thread every 500 ms in the
-waiter's own process. It prints the first reply from someone else, or exits `3` when the
-timeout passes. It looks for replies after the question's `seq`, so a reply that arrived
-before the wait started is found at once. In the library, poll
-`entries(channel, { root, afterSeq, excludeAuthors: [me], limit: 1 })`
-([Use the library](/cynapse/guides/library/)).
+`cynapse entry wait <entry> --timeout <seconds>` waits for the first reply from someone else
+in the thread and prints it, or exits `3` when the timeout passes. A reply that arrived before
+the wait started is found at once. In the library it is
+`wait(entryId, { as, timeoutMs })`.
 
-When "still waiting" must outlive the waiter, the asker opens a
-[state record](/cynapse/concepts/state-and-lifecycle/) of kind `cynapse.awaiting-reply`.
-Whoever answers or gives up resolves it. cynapse doesn't resolve it on a reply, because a
-reply isn't always an answer.
+When "still waiting" must outlive the waiter, the asker appends the question with
+`--awaits <participant>`. It stays in that participant's `cynapse awaiting` until they reply
+to it, tag it `cynapse.handled` on their address channel, or it is retracted. To show a wait
+in the channel's briefing, open a
+[state record](/cynapse/concepts/state-and-lifecycle/) of type `cynapse.awaiting-reply`.
+cynapse doesn't resolve that one on a reply, because a reply isn't always an answer.
 
 ## Seen versus handled
 
 **Seen** is the [cursor](/cynapse/concepts/read-state/). **Handled** is an act worth
-recording, so it is the tag `cynapse.handled`, added as a `cynapse.label` entry. The
+recording, so it is the tag `cynapse.handled`. The
 unhandled set is a query with `--exclude-tag cynapse.handled`. Removing the tag reopens the
 message.
 
@@ -93,14 +92,13 @@ channel, what still needs action is a state record, such as needs-input.
 An observer reads a participant's address channel with its own cursor, so the owner's
 unread count doesn't move. It can join with role `observer`, so the briefing shows who is
 watching. Following everything a participant sends, across all their channels, is the
-change token followed by `entries(channel, { afterSeq, authors })` on each channel that
+change token followed by `entries(channel, { after, authors })` on each channel that
 moved.
 
 ## Knowing that something arrived
 
-`cynapse changes --since <token>` returns a new token and the channels whose last `seq`
-moved since the old one. A runtime polls it, then reads only the channels that changed.
-Every append moves it, `cynapse.*` entries included.
+`cynapse changes --since <token>` returns a new token and the channels written to
+since the old one. A runtime polls it, then reads only the channels that changed.
 
 The token is opaque and belongs to one store. It is not an order of entries. There is no
 push and no subscription: **cynapse never wakes anyone.** A channel's `wake` trait is advice

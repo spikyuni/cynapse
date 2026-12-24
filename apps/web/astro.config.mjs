@@ -100,7 +100,6 @@ export default defineConfig({
 						{ label: 'Store', slug: 'api/store' },
 						{ label: 'Types', slug: 'api/types' },
 						{ label: 'Refs', slug: 'api/refs' },
-						{ label: 'Ids and errors', slug: 'api/ids' },
 					],
 				},
 				{ label: 'Public contract', slug: 'public-contract' },

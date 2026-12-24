@@ -20,9 +20,9 @@ it. cynapse records which unit registered whom, and never calls the unit back.
 
 | cynapse owns | The runtime owns |
 | --- | --- |
-| **Addressing.** Resolving a name to exactly one live participant, or failing with every candidate listed | **Waking.** The doorbell, on top of cyber-mux, decided from the change token and the channel's `wake` trait |
-| **Identity.** Participant IDs derived from registration keys; the key format for a subject's channel | **Session liveness.** Observing whether a session still runs, asserting `live` or `retired`, reconciling after a crash |
-| **The record.** Every message, reply, registration and retirement as an entry | **Claims.** Which session acts as which participant, and which pane the doorbell rings. Last claim wins |
+| **Addressing.** Resolving a name to exactly one active participant, or failing with every candidate listed | **Waking.** The doorbell, on top of cyber-mux, decided from the change token and the channel's `wake` trait |
+| **Identity.** Registration keys that find one participant; the key format for a subject's channel | **Session liveness.** Observing whether a session still runs, asserting `active` or `retired`, reconciling after a crash |
+| **The record.** Every message and reply as an entry, and who registered or retired whom | **Claims.** Which session acts as which participant, and which pane the doorbell rings. Last claim wins |
 | **The queries.** `unread`, threads, the change token, waiting on a reply | **Native-ID resolution.** Calling the store to turn a remote into its native ID |
 | | **The migration plan.** When and in what order it moves its own messaging onto cynapse |
 
@@ -50,10 +50,9 @@ traffic sent to the wrong kind of channel stays there. The mechanics of both cas
 <MessageFlowDiagram />
 
 1. **Register.** The runtime calls `registerParticipant` with a key namespaced by itself,
-   such as `cyberlegion:role/reviewer`. cynapse derives the participant's ID from the key,
-   creates its address channel, and writes `cynapse.participant.registered` there.
-   Registering again is a no-op.
-2. **Send.** The asker resolves `reviewer` to one live participant and appends the question
+   such as `cyberlegion:role/reviewer`. cynapse creates the participant and its address
+   channel, found again by the key. Registering again is a no-op.
+2. **Send.** The asker resolves `reviewer` to one active participant and appends the question
    to its address channel.
 3. **Notice.** The runtime polls `changes(since)`, a cheap store-wide token, and sees which
    channels moved. It reads only those. The owner of an address channel is a member of it, so
@@ -64,7 +63,7 @@ traffic sent to the wrong kind of channel stays there. The mechanics of both cas
    session, so the backlog waits for whichever session reads next.
 6. **Reply.** The reply names the question as its parent, in the same channel.
 7. **Receive.** The asker, waiting with `entry wait`, gets the reply. Without waiting, the
-   reply still shows in the asker's `unread`, because they follow every thread they wrote in.
+   reply still shows in the asker's `unread`, because they follow replies to what they wrote.
 
 On a work channel the flow skips name resolution and followed threads: both parties are
 members, so each sees the other's entries in their own `unread`.
@@ -77,7 +76,7 @@ members, so each sees the other's entries in their own `unread`.
 - **Only the runtime can tell whether a session is alive,** because only it runs the
   session. cynapse records the status the runtime asserts and doesn't measure presence with
   a lease. Leases are for coordination, such as who holds a task. A heartbeat renewing a
-  lease every few seconds would flood the channel with entries.
+  lease every few seconds would grow the store for nothing.
 - **A claim means something only to whatever runs the panes.** cynapse holds the role's
   address channel, its mail and its cursor. The runtime may record its current claim as a
   state record so others can see it, but cynapse doesn't define, enforce or settle claims.
@@ -93,11 +92,10 @@ members, so each sees the other's entries in their own `unread`.
 The library is the contract, and the CLI is its projection. A runtime built on Node calls
 the [`Store`](/cynapse/api/store/) interface in process, so its poll loop costs no process
 spawns and it gets typed errors. Agents use the CLI, whose `--json` output has the same
-shapes. A runtime codes against `Store`, never against `SqliteStore`, so the hub can
-replace the engine underneath.
+shapes. A runtime codes against `Store`, never against what is underneath it.
 
 ADR-0013 listed what had to ship before a runtime depended on cynapse. All of it shipped
-in `0.1.0`:
+in `0.1.0`, on SQLite:
 
 1. a schema version and forward migrations;
 2. ADR-0012's key scheme and address channels;
@@ -107,9 +105,9 @@ in `0.1.0`:
 5. stable error and exit codes for `ambiguous_address`, `unknown_address` and a wait
    timeout;
 6. a semver release that isn't `0.0.0`, declaring the `Store` interface, the `--json`
-   shapes and the new `cynapse.*` entry types as public;
-7. the database location contract: a runtime passes `$CYNAPSE_HOME` to the agents it
-   launches, or they write to different databases.
+   shapes and the reserved `cynapse.*` names as public;
+7. the store location contract: a runtime passes `$CYNAPSE_HOME` to the agents it
+   launches, or they write to different stores.
 
 [Use the library](/cynapse/guides/library/) shows a runtime doing steps 1 to 7 in one file.
 

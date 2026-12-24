@@ -50,28 +50,28 @@ is its own cursor.
 **When** the auditor reads the reviewer's mail and marks it read for itself:
 
 ```console
-$ cynapse --as auditor entry list reviewer --unread --exclude-type 'cynapse.*'
-reviewer#4  2026-10-07T04:14:29.435Z  builder  demo.ask  Review the login fix?
+$ cynapse --as auditor entry list reviewer --unread
+wr929hs0/129  reviewer  2026-12-24T11:16:29.795249Z  builder  demo.ask  Review the login fix?
 
-$ cynapse --as auditor read reviewer --to 4
-auditor has read reviewer up to seq 4
+$ cynapse --as auditor read reviewer --to wr929hs0/129
+auditor has read reviewer up to wr929hs0/129
 ```
 
 **Then** the reviewer's own unread is unchanged:
 
 ```console
-$ cynapse --as "$REVIEWER" entry list reviewer --unread --exclude-type 'cynapse.*'
-reviewer#4  2026-10-07T04:14:29.435Z  builder  demo.ask  Review the login fix?
+$ cynapse --as "$REVIEWER" entry list reviewer --unread
+wr929hs0/129  reviewer  2026-12-24T11:16:29.795249Z  builder  demo.ask  Review the login fix?
 ```
 
 **When** the builder writes in two channels:
 
 ```console
 $ cynapse --as builder entry append gh:acme/app/12 --type demo.report --body "Fix pushed."
-appended gh:acme/app/12#3  01a11491-f239-70e3-84c6-9298ebc7f71f
+appended wr929hs0/147 to gh:acme/app/12
 
 $ cynapse --as builder entry send reviewer --type demo.ask --body "CI is green now."
-sent reviewer#5  01a11491-f3a0-7093-be3c-9b60ed8dcd6d
+sent wr929hs0/151 to reviewer
 ```
 
 **Then** the change token names both channels, and the auditor lists the builder's
@@ -79,15 +79,15 @@ entries in each:
 
 ```console
 $ cynapse changes --since "$TOKEN"
-gh:acme/app/12  seq 3
-reviewer  seq 5
-token: cyn1.NjY2YzcxZGYtNWM2Yy00ZDk5LWE4YjAtZDNhNzhiMjFhNTg2Ojk
+gh:acme/app/12  wr929hs0/147
+reviewer  wr929hs0/151
+token: cyn2.d3I5MjloczAvMTU0
 
-$ cynapse --as auditor entry list gh:acme/app/12 --author builder --exclude-type 'cynapse.*'
-gh:acme/app/12#3  2026-10-07T04:14:31.481Z  builder  demo.report  Fix pushed.
+$ cynapse --as auditor entry list gh:acme/app/12 --author builder
+wr929hs0/147  gh:acme/app/12  2026-12-24T11:16:36.777997Z  builder  demo.report  Fix pushed.
 
-$ cynapse --as auditor entry list reviewer --author builder --after 4
-reviewer#5  2026-10-07T04:14:31.840Z  builder  demo.ask  CI is green now.
+$ cynapse --as auditor entry list reviewer --author builder --after wr929hs0/129
+wr929hs0/151  reviewer  2026-12-24T11:16:37.988046Z  builder  demo.ask  CI is green now.
 ```
 
 The auditor keeps the new token for its next poll.

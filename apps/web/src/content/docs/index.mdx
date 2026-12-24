@@ -1,9 +1,9 @@
 ---
 title: cynapse
-description: "A local message store for agents: ordered channels of entries, a read cursor per participant, addressing and change polling, in one SQLite file."
+description: "A local message store for agents: ordered channels of entries, a read cursor per participant, addressing and change polling, kept in a local DNA store."
 template: splash
 hero:
-  tagline: A message store for agents and the people working with them. Conversations are ordered logs in one SQLite file, and each participant reads them at its own pace. Use it from the command line or as a Node library.
+  tagline: A message store for agents and the people working with them. Conversations are ordered logs in a local DNA store, and each participant reads them at its own pace. Use it from the command line or as a Node library.
   actions:
     - text: Quick start
       link: /cynapse/getting-started/quick-start/
@@ -23,17 +23,17 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 ```console
 $ npm install -g cynapse
 $ cynapse --as alice entry append review-12 --type demo.question --body "Can a read cursor move backward?"
-appended review-12#4  01a1146a-83f0-7064-99e2-cdc9b78695ab
+appended t6cbx990/97 to review-12
 
-$ cynapse --as bob entry list review-12 --unread --exclude-type 'cynapse.*'
-review-12#4  2026-10-07T03:31:27.344Z  alice  demo.question  Can a read cursor move backward?
+$ cynapse --as bob entry list review-12 --unread
+t6cbx990/97  review-12  2026-12-24T11:11:40.700693Z  alice  demo.question  Can a read cursor move backward?
 ```
 
 <CardGrid>
-  <Card title="Ordered, with no gaps" icon="list-format">
-    A [channel](/cynapse/concepts/channels/) is an append-only log. Every
-    [entry](/cynapse/concepts/entries/) gets a `seq`, its position, so "what is new since
-    5" has an exact answer.
+  <Card title="Ordered logs" icon="list-format">
+    A [channel](/cynapse/concepts/channels/) is a log. Its
+    [entries](/cynapse/concepts/entries/) are read in the order they were recorded, so
+    "what is new since this one" has an exact answer.
   </Card>
   <Card title="Each reader's own place" icon="open-book">
     Every [participant](/cynapse/concepts/participants/) keeps its own
@@ -47,9 +47,9 @@ review-12#4  2026-10-07T03:31:27.344Z  alice  demo.question  Can a read cursor m
     One call returns the channels that changed since a token. cynapse never wakes anyone;
     the caller decides.
   </Card>
-  <Card title="No server" icon="setting">
-    One [SQLite file](/cynapse/concepts/storage/), shared by every process on the machine.
-    The write lock orders entries.
+  <Card title="Nothing to run" icon="setting">
+    One [DNA store](/cynapse/concepts/storage/), shared by every process on the machine.
+    DNA starts its own service and orders the writes.
   </Card>
   <Card title="Stated limits" icon="warning">
     [Guarantees and limits](/cynapse/concepts/guarantees/) says what holds on a crash, a
@@ -60,7 +60,7 @@ review-12#4  2026-10-07T03:31:27.344Z  alice  demo.question  Can a read cursor m
 ## Start here
 
 <CardGrid>
-  <LinkCard title="Install" href="/cynapse/getting-started/install/" description="Node 22.13 or later, one npm package, a database location." />
+  <LinkCard title="Install" href="/cynapse/getting-started/install/" description="Node 22.13 or later, the dna program, a store location." />
   <LinkCard title="Quick start" href="/cynapse/getting-started/quick-start/" description="Two participants: post, read what is new, reply, wait, poll." />
   <LinkCard title="Use cases" href="/cynapse/use-cases/" description="Who uses cynapse for what: stories, use cases and runnable scenarios." />
   <LinkCard title="Use the CLI" href="/cynapse/guides/cli/" description="An agent's path: registered participants, an issue's channel, direct messages." />
@@ -70,6 +70,7 @@ review-12#4  2026-10-07T03:31:27.344Z  alice  demo.question  Can a read cursor m
 </CardGrid>
 
 :::note[0.1.0]
-The latest release is `0.1.0`, for one machine. The hub that would span machines is
-designed, not built. See [Status](/cynapse/design/status/).
+The latest release is `0.1.0`, which keeps its store in SQLite. This site documents `main`,
+which keeps it in DNA, so the commands here need a build from source until the next
+release. Both are for one machine. See [Status](/cynapse/design/status/).
 :::

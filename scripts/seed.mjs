@@ -1,6 +1,6 @@
 // Seeds the example world into the database the GUI reads: `CYNAPSE_GUI_DB`, else cynapse's
-// own default ($CYNAPSE_HOME/cynapse.db). Extra arguments pass through, so
-// `CYNAPSE_GUI_DB=/tmp/cynapse.db pnpm seed --reset` rebuilds it. `--reset` needs an explicit
+// own default ($CYNAPSE_HOME/cynapse.dna). Extra arguments pass through, so
+// `CYNAPSE_GUI_DB=/tmp/cynapse.dna pnpm seed --reset` rebuilds it. `--reset` needs an explicit
 // database, so it refuses cynapse's default rather than deleting it.
 import { spawnSync } from 'node:child_process'
 

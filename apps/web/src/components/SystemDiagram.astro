@@ -12,8 +12,8 @@ import './diagram.css'
 			directly, and append to, read and compose through cynapse. The runtime launches and
 			wakes consumers, registers participants with cynapse and polls it for changes.
 			cynapse refers to subjects in the stores by reference and never calls them. Its
-			channels live in stock SQLite outside any repository; a hub is planned for more
-			than one machine. Only distilled results reach a repository.
+			channels live in a DNA store outside any repository; sharing between machines is
+			not designed yet. Only distilled results reach a repository.
 		</desc>
 		<defs>
 			<marker id="system-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -42,7 +42,7 @@ import './diagram.css'
 		<text class="layer" x="296" y="174">CYNAPSE</text>
 		<text class="name" x="296" y="200">channels of entries</text>
 		<text class="note" x="296" y="226">keyed by subject</text>
-		<text class="note" x="296" y="244">seq order, threads</text>
+		<text class="note" x="296" y="244">recorded order, threads</text>
 		<text class="note" x="296" y="262">cursors, tags, state</text>
 		<text class="note" x="296" y="288">participants, addresses</text>
 		<text class="note" x="296" y="306">guides and composes</text>
@@ -63,13 +63,13 @@ import './diagram.css'
 
 		<rect class="box" x="280" y="390" width="200" height="76" rx="8" />
 		<text class="layer" x="296" y="414">STORAGE</text>
-		<text class="name" x="296" y="440">stock SQLite, WAL</text>
-		<text class="note" x="296" y="458">$CYNAPSE_HOME, no daemon</text>
+		<text class="name" x="296" y="440">a DNA store</text>
+		<text class="note" x="296" y="458">$CYNAPSE_HOME</text>
 
 		<rect class="box dashed" x="540" y="390" width="200" height="76" rx="8" />
-		<text class="layer" x="556" y="414">HUB (PLANNED)</text>
-		<text class="note" x="556" y="438">owns seq beyond</text>
-		<text class="note" x="556" y="456">one machine</text>
+		<text class="layer" x="556" y="414">OTHER MACHINES</text>
+		<text class="note" x="556" y="438">sharing waits for</text>
+		<text class="note" x="556" y="456">DNA's design</text>
 
 		<line class="edge" x1="120" y1="96" x2="120" y2="148" marker-end="url(#system-arrow)" />
 		<text class="edge-label" x="128" y="127">fetch · write back</text>
@@ -96,7 +96,7 @@ import './diagram.css'
 		Solid arrows are calls; a dashed arrow is a reference or a planned path. Nothing points
 		from cynapse to a store or to the runtime: cynapse holds no credentials, calls no store,
 		and wakes no one. Channels keyed by subject, participant registration and the change
-		poll are built. Guiding, composing and the hub are designed, not built (see
+		poll are built. Guiding and composing are designed, not built (see
 		<a href="/cynapse/design/status/">Status</a>).
 	</figcaption>
 </figure>

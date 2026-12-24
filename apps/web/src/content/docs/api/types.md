@@ -14,21 +14,20 @@ Anything that reads or writes: an agent, a person, a service. See
 ```ts
 type ParticipantKind = 'agent' | 'human' | 'service'
 
-type ParticipantStatus = 'live' | 'retired'
+type ParticipantStatus = 'active' | 'retired'
 
 interface Participant {
-  id: string                 // UUIDv5 of `key` when registered
+  id: string                 // minted by DNA when registered; else the name it was given
   kind: ParticipantKind
-  name: string               // not unique; resolveAddress matches it among live participants
+  name: string               // not unique; resolveAddress matches it among active participants
   status: ParticipantStatus  // asserted by the registering runtime, never measured
   key?: string               // the registration key, such as cyberlegion:role/reviewer
   registeredBy?: string      // the service participant that registered it; itself, for a unit
 }
 ```
 
-A participant from before the registry has no `key`, no `registeredBy` and no address channel. It is
-`live`, and still resolves by name. It cannot be retired or renamed, since both are logged on the address
-channel.
+An unregistered participant has no `key`, no `registeredBy` and no address channel. It is `active`, and
+still resolves by name. It cannot be retired or renamed.
 
 ```ts
 type NewParticipant = Pick<Participant, 'id' | 'kind' | 'name'>   // what addParticipant takes
@@ -42,7 +41,7 @@ interface RegisterParticipantInput {
 
 interface RegisteredParticipant { participant: Participant; channel: Channel }
 
-interface ResolvedAddress { participant: Participant; channel?: Channel }   // no channel before the registry
+interface ResolvedAddress { participant: Participant; channel?: Channel }   // no channel when unregistered
 
 interface ResolveAddressOptions { kinds?: ParticipantKind[] }
 
@@ -52,27 +51,27 @@ interface ParticipantQuery { status?: ParticipantStatus; registeredBy?: string }
 ## `Channel`
 
 A named, ordered log of entries. See [Channels](/cynapse/concepts/channels/). `SubjectId` is
-`{ store, nativeId }`; see [Ids and errors](/cynapse/api/ids/#subjects).
+`{ store, nativeId }`; see [Subject keys](/cynapse/api/#subject-keys).
 
 ```ts
 type ChannelKind = 'address' | 'work'
 
 interface Channel {
-  id: string              // UUID: v7 when minted, v5 when derived from an anchor, key or subject
+  id: string              // minted by DNA
   handle: string          // the current human-readable name
   kind: ChannelKind       // an address channel has an owner, who is also a member; a work channel has members
   owner?: string          // the participant who triages an address channel; absent on a work channel
-  subjects: SubjectId[]   // the subject keys it resolves from, first the one its id came from; may be empty
+  subjects: SubjectId[]   // the subject keys it resolves from, the first one first; may be empty
   aliases: string[]       // handles it used to have; they still resolve
   type: string            // namespaced, defined by the consumer, e.g. 'sdd.mission'
   title: string
   purpose?: string
-  parent?: Anchor         // set on a child channel
+  anchor?: Anchor         // set on a child channel
   members: Member[]
-  context: string[]       // reference shorthands, e.g. 'gh:spikyuni/cynapse#12'
+  refs: string[]          // reference shorthands, e.g. 'gh:spikyuni/cynapse#12'
   traits: ChannelTraits
-  state: string           // the lifecycle state: 'active', 'paused', 'reconciled', ...; 'deleted' after deleteChannel
-  pinned: number[]        // seqs of the pinned entries
+  lifecycle: string       // 'active', 'paused', 'reconciled', ...; 'deleted' after deleteChannel
+  pinned: string[]        // ids of the pinned entries
   conventions: string[]   // names of the conventions that apply, plugin-prefixed
   stats: ChannelStats
   createdAt: string
@@ -100,19 +99,18 @@ A new channel gets `{ membership: 'open', wake: false }` unless `createChannel` 
 interface Member {
   participant: string
   role: string
-  cursor: number          // the last seq this member has read; 0 when nothing
+  cursor?: string         // the last entry this member has read; absent when nothing
 }
 ```
 
 ### `Anchor`
 
-The entry in a parent channel that a child channel branches from.
+The entry in another channel that a child channel branches from.
 
 ```ts
 interface Anchor {
   channelId: string
   entryId: string
-  seq: number
 }
 ```
 
@@ -120,8 +118,9 @@ interface Anchor {
 
 ```ts
 interface ChannelStats {
-  entries: number         // live entries; tombstones are not counted
-  lastSeq: number         // the highest seq handed out, tombstones included
+  entries: number         // entries that were not retracted or erased, counted to 100
+  more?: boolean          // there are more than `entries` counts
+  last?: string           // the newest entry's id
   lastAt?: string
   unread?: number         // present only when read on behalf of a participant
 }
@@ -138,32 +137,51 @@ interface ChannelTree {
 
 ## `Entry`
 
-An immutable record in a channel. See [Entries](/cynapse/concepts/entries/).
+One item in a channel. See [Entries](/cynapse/concepts/entries/).
 
 ```ts
 interface Entry {
-  id: string              // UUIDv7 minted by the writer unless supplied; also the idempotency key
+  id: string              // minted by DNA, such as '7f3k9m2q/1042'
   channelId: string
-  channel: string         // the channel's current handle: `${channel}#${seq}` is the short reference
-  seq: number             // arrival order within the channel
+  channel: string         // the channel's current handle
   author: string
   type: string
-  tags: string[]          // the current set: write-time tags adjusted by cynapse.label entries; sorted
-  parent?: string
-  parentSeq?: number
-  root?: string
-  rootSeq?: number
+  tags: string[]          // the current set, sorted
+  parent?: string         // the entry it replies to, in any channel
+  root?: string           // the first entry of the thread
   refs: string[]
-  body: string            // Markdown; '' when empty or read metadata-only
+  body: string            // Markdown; '' when empty, retracted or erased, or read metadata-only
   data?: Record<string, unknown>   // typed payload; absent when read metadata-only
-  createdAt: string       // when the writer minted it, from the UUIDv7; recordedAt for a supplied non-v7 id
-  recordedAt: string      // when it arrived in the channel
-  deleted?: { at: string; by: string }   // on a tombstone: content erased, place kept (ADR-0014)
+  awaits?: string[]       // participants it waits for
+  mentions?: string[]     // participants it names
+  edited?: { at: string; by: string }    // the body was changed after it was written
+  createdAt: string       // when DNA recorded it
+  deleted?: { at?: string; by?: string; erased?: boolean }
 }
 ```
 
-A tombstone has an empty `body`, no `data`, empty `refs` and `tags`, and keeps its `id`, `seq`, `author`,
-`type`, `parent` and `root`. Read it with `entry`, or list it with `includeDeleted`.
+A retracted or erased entry carries `deleted`: its `body` is empty, it has no `data`, `refs` or `tags`,
+and it keeps its `id`, `author`, `type`, `parent` and `root`. Read it with `entry`, or list it with
+`includeDeleted`. A retraction can be undone; `erased` cannot.
+
+### `EraseResult` and `DeletedChannel`
+
+```ts
+interface EraseResult {
+  entry: Entry
+  left: { id: string; role: string | null; field: string | null }[]  // attached and still holding content
+  moreLeft: boolean
+  copies: { record: string; place: string; at: string }[]  // copies of the store that may still hold it
+  copiedFromAnother: boolean
+}
+
+interface DeletedChannel {
+  channel: Channel
+  erased: number          // 0 unless `erase` was asked
+  left: EraseResult['left']
+  copies: EraseResult['copies']
+}
+```
 
 ## `StateRecord`
 
@@ -176,12 +194,11 @@ type StateStatus = 'open' | 'resolved'
 interface StateRecord {
   channelId: string
   key: string             // unique within the channel
-  kind: string
+  type: string
   status: StateStatus
-  subject?: string        // the participant it waits on or is held by
+  participant?: string    // the participant it waits on or is held by
   entryId?: string
   value?: unknown
-  seq: number             // the entry that logged the latest transition
   updatedAt: string
 }
 ```
@@ -218,7 +235,7 @@ interface Briefing {
   states: StateRecord[]   // open state records only
   pinned: Entry[]
   views: View[]
-  children: Pick<Channel, 'id' | 'handle' | 'type' | 'title' | 'state'>[]
+  children: Pick<Channel, 'id' | 'handle' | 'type' | 'title' | 'lifecycle'>[]
 }
 ```
 
@@ -235,7 +252,7 @@ interface Changes {
 interface ChannelChange {
   channelId: string
   handle: string
-  lastSeq: number
+  last?: string            // the newest entry's id
 }
 ```
 
@@ -246,11 +263,12 @@ interface UnreadCount {
   channelId: string
   handle: string
   count: number
+  more?: boolean          // counting stopped; there are more
 }
 ```
 
 ## Inputs and queries
 
 `CreateChannelInput`, `RegisterAddressInput`, `AppendInput`, `EntryMatch`, `ConditionalAppend`,
-`SetStateInput`, `ListChannelsQuery`, `EntryQuery`, `SearchQuery` and `StateQuery` are documented with the
+`WaitOptions` (`{ as, timeoutMs }`), `SetStateInput`, `ListChannelsQuery`, `EntryQuery`, `SearchQuery` and `StateQuery` are documented with the
 methods that take them on the [Store](/cynapse/api/store/) page.

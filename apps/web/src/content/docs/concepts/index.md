@@ -12,15 +12,15 @@ built from those four.
 
 | Part | What it is | Identity | How it changes |
 | --- | --- | --- | --- |
-| [Participant](/cynapse/concepts/participants/) | Anything that reads or writes: an agent, a person, a service | An id: `UUIDv5` of a registration key, or any string used with `--as` | Registered, renamed, retired; never removed |
-| [Channel](/cynapse/concepts/channels/) | An ordered, append-only sequence of entries | A UUID that never changes, plus a renameable handle | Only by appending entries |
-| [Entry](/cynapse/concepts/entries/) | One message, event or decision in a channel | A UUID `id`, and a `seq` within its channel | Never edited; a delete leaves a tombstone |
-| Thread | A reply tree inside one channel | The root entry | Grows as replies are appended |
-| [Cursor](/cynapse/concepts/read-state/) | The last `seq` a participant has read in a channel | (participant, channel) | Moves forward only |
-| [State record](/cynapse/concepts/state-and-lifecycle/) | What is true now: a question waiting, an answer pending | (channel, key) | Set any time; each change is also an entry |
-| [Type and tags](/cynapse/concepts/types-tags-traits/) | One namespaced type per entry; any number of tags | Strings such as `sdd.decision` | A later tag is a `cynapse.label` entry |
+| [Participant](/cynapse/concepts/participants/) | Anything that reads or writes: an agent, a person, a service | An id minted by DNA when registered, or any string used with `--as` | Registered, renamed, retired; never removed |
+| [Channel](/cynapse/concepts/channels/) | A log of entries, in the order recorded | An id that never changes, plus a renameable handle | By new entries, and by changes to its facts |
+| [Entry](/cynapse/concepts/entries/) | One message, event or decision in a channel | An id minted by DNA | Tagged, edited, retracted or erased |
+| Thread | A tree of replies | The first entry | Grows as replies are appended |
+| [Cursor](/cynapse/concepts/read-state/) | The last entry a participant has read in a channel | (participant, channel) | Moves forward only |
+| [State record](/cynapse/concepts/state-and-lifecycle/) | What is true now: a question waiting, an answer pending | (channel, key) | Set any time |
+| [Type and tags](/cynapse/concepts/types-tags-traits/) | One namespaced type per entry; any number of tags | Strings such as `sdd.decision` | Tags are added and removed later |
 | [View](/cynapse/concepts/views/) | A saved filter over a channel's entries | (channel, name) | Redefined by name |
-| [Change token](/cynapse/concepts/messaging/#knowing-that-something-arrived) | A position in the store's stream of appends | Opaque | Moves on every append |
+| [Change token](/cynapse/concepts/messaging/#knowing-that-something-arrived) | A position in the store's stream of writes | Opaque | Moves on every write |
 
 ## Two kinds of channel
 
@@ -33,18 +33,11 @@ the same one ([Subjects and channel kinds](/cynapse/concepts/subjects/)).
 A message is an entry in the channel of what it is about: work traffic on the work channel,
 direct traffic on the addressee's address channel ([Messaging](/cynapse/concepts/messaging/)).
 
-## Everything is an entry
+## Who changed what
 
-Creating a channel, adding a member, adding a tag later, changing a state record, deleting
-an entry: each of these appends a `cynapse.*` entry to the channel, in the same
-transaction as the change. So a channel is a complete log of itself, and the change token
-sees every kind of change.
-
-A registered participant's history is entries too: its registration, renames and retirement
-are logged in its address channel.
-
-The exception is the cursor. Moving it writes nothing, because logging every read would
-bloat the channel.
+An entry is something a participant wrote. Creating a channel, adding a member, adding a tag or setting a
+state record writes no entry: DNA records who made each change and when, and the change token sees every
+kind of change to a channel.
 
 ## What stays elsewhere
 

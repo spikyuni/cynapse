@@ -11,18 +11,18 @@ defines only generic traits.
 
 | Namespace | Owner | Examples |
 | --- | --- | --- |
-| `cynapse.*` | cynapse, for its own metadata entries | `cynapse.channel.created`, `cynapse.member.joined`, `cynapse.label`, `cynapse.summary` |
+| `cynapse.*` | cynapse, for names it gives a meaning | `cynapse.summary`, `cynapse.handled`, `cynapse.awaiting-reply` |
 | `sdd.*` | SDD | `sdd.mission`, `sdd.gate`, `sdd.decision` |
 | `truss.*` | cyber-truss | `truss.arbitration`, `truss.answer.agree`, `truss.consensus` |
 | your own | you | `demo.review`, `x.incident` |
 
 Don't write `cynapse.*` types yourself, apart from the ones the docs tell you to, such as
-`cynapse.summary`. Pick a namespace that won't collide with another consumer's.
+`cynapse.summary`. cynapse writes no entries of its own. Pick a namespace that won't collide with another consumer's.
 
 Filters accept an exact type or a namespace prefix ending in `.*`:
 
 ```bash
-cynapse entry list m-seq-order --type 'sdd.*' --exclude-type 'sdd.leash'
+cynapse entry list m-channel-ids --type 'sdd.*' --exclude-type 'sdd.leash'
 ```
 
 Both forms match case-sensitively and literally: `--type 'X.*'` does not list `x.note`,
@@ -34,18 +34,17 @@ and `_` or `%` in a prefix matches only itself.
 | --- | --- | --- |
 | How many | Exactly one per entry | Any number |
 | Job | Decides how `data` is read | Filtering and grouping |
-| Changes later? | Never | Yes, through `cynapse.label` entries |
+| Changes later? | Never | Yes |
 
 A tag can be given when the entry is written (`entry append --tag`) or later:
 
 ```bash
-cynapse tag review-12#6 demo.agreed
-cynapse tag review-12#6 --remove demo.agreed
+cynapse tag <entry> demo.agreed
+cynapse tag <entry> --remove demo.agreed
 ```
 
-A later tag doesn't modify the entry. It appends a `cynapse.label` entry, and the entry's
-current tags are folded from its write-time tags and every label entry since. So who
-tagged what, and when, stays in the channel.
+A later tag doesn't change what the entry says. DNA records who added or removed each tag,
+and when.
 
 ### Reserved tags
 

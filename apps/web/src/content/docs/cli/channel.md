@@ -3,28 +3,27 @@ title: channel
 description: Create, inspect, rename and organise channels.
 ---
 
-A [channel](/cynapse/concepts/channels/) is an ordered log of immutable
-[entries](/cynapse/concepts/entries/). Every `channel` subcommand that changes something also
-appends a `cynapse.*` entry to the channel in the same transaction, so the channel's own history
-records how it changed. Writes act as `--as` / `$CYNAPSE_PARTICIPANT`.
+A [channel](/cynapse/concepts/channels/) is an ordered log of
+[entries](/cynapse/concepts/entries/). A `channel` subcommand that changes something records who made the
+change and when, but writes no entry. Writes act as `--as` / `$CYNAPSE_PARTICIPANT`.
 
 Bare `cynapse channel` exits `2` with an error that lists its subcommands; `cynapse channel --help` prints it to stdout and exits `0`.
 
 ## `cynapse channel create`
 
-Create a channel. The id is derived when you give `--store` and `--native-id`, `--anchor` or `--key`,
-which makes creation idempotent: two agents opening the same channel at once end up in one.
-Without any of them, a fresh UUIDv7 is minted and a handle already in use fails with exit `1`.
+Create a channel. `--store` with `--native-id`, `--anchor` or `--key` makes creation idempotent: two
+agents opening the same channel at once end up in one. Without any of them, every call makes a new
+channel, and a handle already in use fails with exit `1`.
 
 A channel can be [keyed by a subject](/cynapse/concepts/subjects/#channels-keyed-by-subject): pass
-the subject's `--store` and `--native-id`, and the channel id is derived from them. Creating it again
+the subject's `--store` and `--native-id`, and the channel is found by them. Creating it again
 returns the existing channel, whatever handle, type or title the repeat carries, so every consumer
 that works on the subject lands in the same channel. A subject-keyed channel takes no `--anchor` or
 `--key`, and `--store` and `--native-id` go together (exit `2` if only one is given).
 
 Repeating a create keyed by `--anchor` or `--key` with the same handle, type, title and traits returns
-the existing channel; if any of those differ it fails with an `id_conflict` error. For any derived
-id, a different `--kind` or `--owner` also fails with `id_conflict`.
+the existing channel; if any of those differ it fails with an `id_conflict` error. For any of the
+three, a different `--kind` or `--owner` also fails with `id_conflict`.
 
 `--kind` is `work` by default. A work channel has members, not an owner:
 `--owner` on a work channel fails with exit `1`. `--kind address` needs `--owner` (exit `2` without
@@ -32,8 +31,8 @@ it), and the owner joins as a member with role `owner`. An address channel with 
 do not have to invent a native id. An address channel cannot take `--anchor`, and with `--key` and no
 `--store` it fails with exit `1`.
 
-Handles are letters, digits and `. _ / : -`, starting with a letter or digit, and never shaped like a
-UUID (`#` is reserved for `handle#seq`).
+Handles are letters, digits and `. _ / : -`, starting with a letter or digit, and never shaped like an
+id.
 
 **Usage**
 
@@ -46,14 +45,14 @@ cynapse channel create <handle> --type <type> --title <title> [options]
 | `--type <type>` | Required. A namespaced channel type, such as `sdd.mission`. Defined by the consumer. |
 | `--title <title>` | Required. A human-readable title. |
 | `--purpose <text>` | What the channel is for. |
-| `--anchor <entry>` | Branch from this entry in a parent channel (UUID or `handle#seq`). The new channel's id is derived from the anchor. |
-| `--key <key>` | A natural key; the channel id is derived from it. Keys starting with `subject:` are reserved and fail with exit `1`; use `--store` and `--native-id`. |
+| `--anchor <entry>` | Branch from this entry in a parent channel (its id). Creating from the same entry again returns the channel. |
+| `--key <key>` | A natural key; creating it again returns the channel. |
 | `--store <store>` | The subject's store, such as `gh`: a lowercase letter, then lowercase letters, digits, `.` and `-`. Needs `--native-id`. |
-| `--native-id <id>` | The subject's id in its store, such as a GitHub `node_id`; no whitespace. The channel id is derived from the store and this id. Needs `--store`. |
+| `--native-id <id>` | The subject's id in its store, such as a GitHub `node_id`; no whitespace. Creating from the same store and id again returns the channel. Needs `--store`. |
 | `--kind <kind>` | `address` or `work` (the default). Anything else exits `2`. |
 | `--owner <participant>` | The owner of an address channel. Required with `--kind address`; refused on a work channel. |
 | `--member <participant:role>` | Add a member. Repeatable. Without `:role` the role is `member`. |
-| `--context <ref>` | Add a context reference, such as `gh:org/repo#12`. Repeatable. |
+| `--ref <ref>` | Add a reference, such as `gh:org/repo#12`. Repeatable. |
 | `--convention <name>` | A convention that applies, plugin-prefixed. Repeatable. |
 | `--membership <kind>` | `open` (the default) or `fixed`. Anything else exits `2`. |
 | `--wake` | Mark the channel as one whose members should be woken when an entry lands. |
@@ -61,19 +60,18 @@ cynapse channel create <handle> --type <type> --title <title> [options]
 `--wake` and `--membership` are stored as [traits](/cynapse/concepts/types-tags-traits/); nothing in
 the CLI acts on them yet.
 
-The new channel starts in the `active` lifecycle state. Each `--member` and `--context` becomes its
-own entry after the `cynapse.channel.created` entry, written in the same transaction: a create that
-fails leaves no channel and no members behind, so it can be retried.
+The new channel starts in the `active` lifecycle state. Its members and refs are written with it: a
+create that fails leaves no channel and no members behind, so it can be retried.
 
 **Examples**
 
 ```bash
-# A channel with two members and a context reference
+# A channel with two members and a reference
 cynapse --as sdd-conductor channel create demo-notes \
   --type demo.notes --title "Demo notes" --purpose "scratch" \
   --member sdd-conductor:owner --member council:reader \
-  --context gh:spikyuni/cynapse#12
-# created demo-notes  demo.notes  active  4 entries  Demo notes
+  --ref gh:spikyuni/cynapse#12
+# created demo-notes  demo.notes  active  0 entries  Demo notes
 ```
 
 ```bash
@@ -85,27 +83,27 @@ cynapse --as sdd-conductor channel create dm-a-b --type cynapse.dm --title "a an
 # A work channel for an issue, keyed by its GitHub node_id: running it again returns the same channel
 cynapse --as sdd-conductor channel create gh:spikyuni/cynapse-12 --type demo.issue --title "Issue 12" \
   --store gh --native-id I_kwDOabc123
-# created gh:spikyuni/cynapse-12  demo.issue  active  1 entries  Issue 12
+# created gh:spikyuni/cynapse-12  demo.issue  active  0 entries  Issue 12
 ```
 
 ```bash
 # An address channel for a participant; with no --store, cynapse mints the key
 cynapse --as sdd-conductor channel create alice-box --type cynapse.address --title "Alice" \
   --kind address --owner alice
-# created alice-box  cynapse.address  active  2 entries  Alice
+# created alice-box  cynapse.address  active  0 entries  Alice
 ```
 
 ```bash
 # A child channel anchored in an entry of its parent
 cynapse --as sdd-conductor channel create review-1 --type demo.review --title "Review" \
-  --anchor epic-store#3
+  --anchor 729s7trf/145
 ```
 
 ## `cynapse channel show`
 
 The agent's briefing for one channel: everything needed to start work, in one call. It lists the
 channel's type, lifecycle state, title, purpose, anchor, aliases, members with their read cursors,
-context (rendered as links), conventions, entry stats, open state records, pinned entries, saved
+refs (rendered as links), conventions, entry stats, open state records, pinned entries, saved
 view names and child channels. The third line reads `work channel`, or `address of <owner>` for an address
 channel. Pass `--as` to add the participant's unread count to the stats.
 
@@ -126,12 +124,12 @@ truss-pagination  truss.mission  active
 Fix pagination rounding
 work channel
 purpose: A developer fixed pagination in {code, test}; propagate the change through the artifact sets until the repo settles.
-members: truss-ledger (run-ledger, read 0), wf-feature-delivery (workflow, read 0), council (approver, read 21)
-context: [cyberuni/cyber-truss#41](https://github.com/cyberuni/cyber-truss/issues/41), [cyberuni/cyber-truss:fix/pagination](https://github.com/cyberuni/cyber-truss/tree/fix/pagination)
+members: truss-ledger (run-ledger), wf-feature-delivery (workflow), council (approver, read 912pqezd/893)
+refs: [cyberuni/cyber-truss#41](https://github.com/cyberuni/cyber-truss/issues/41), [cyberuni/cyber-truss:fix/pagination](https://github.com/cyberuni/cyber-truss/tree/fix/pagination)
 conventions: cyber-truss.run-ledger, cyber-truss.arbitration
-stats: 25 entries, last seq 25, 3 unread
+stats: 15 entries, last 912pqezd/916, 2 unread
 pinned:
-  truss-pagination#21  2026-09-22T09:05:00.000Z  truss-ledger  truss.decision  [truss.criteria-v2]  ↳truss-pagination#20  Decided (criteria v2): the indicator shows the total page count and hides when the total is 1.
+  912pqezd/893  truss-pagination  2026-12-24T11:17:41.012343Z  truss-ledger  truss.decision  [truss.criteria-v2]  ↳912pqezd/816  Decided (criteria v2): the indicator shows the total page count and hides when the total is 1.
 children:
   truss-pagination-arb-1  truss.arbitration  closed
   truss-pagination-arb-2  truss.arbitration  escalated
@@ -141,54 +139,58 @@ children:
 
 ## `cynapse channel list`
 
-List channels, oldest first. With no options it lists all of them. Options combine with AND.
+List channels. With no options it lists all of them. Options combine with AND.
 
 **Usage**
 
 ```bash
-cynapse channel list [--kind <kind>] [--type <type>] [--parent <channel>] [--state <state>] [--include-deleted]
+cynapse channel list [--kind <kind>] [--type <type>] [--anchored-in <channel>] [--lifecycle <state>] [--include-deleted]
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--kind <kind>` | Only `address` or only `work` channels. Anything else exits `2`. |
 | `--type <type>` | Only channels of exactly this type. |
-| `--parent <channel>` | Only channels anchored directly in this channel. |
-| `--state <state>` | Only channels in this lifecycle state, such as `active` or `reconciled`. |
-| `--include-deleted` | Include deleted channels, which are hidden otherwise. `--state deleted` lists only them. |
+| `--anchored-in <channel>` | Only channels anchored directly in this channel. |
+| `--lifecycle <state>` | Only channels in this lifecycle state, such as `active` or `reconciled`. |
+| `--include-deleted` | Include deleted channels, which are hidden otherwise. `--lifecycle deleted` lists only them. |
 
-Each text line is `handle  type  state  N entries  [(child)]  title`. A channel with no matches
+Each text line is `handle  type  state  N entries  [(child)]  title`. The count stops at 100. A channel with no matches
 prints `0 channels found`.
 
 **Examples**
 
 ```bash
-cynapse channel list --type sdd.mission --state active
-# m-channel-ids  sdd.mission  active  12 entries  (child)  Channel identity and renameable handles
-# m-cortex-shell  sdd.mission  active  7 entries  (child)  Cortex app shell
+cynapse channel list --type sdd.mission --lifecycle active
+# m-channel-ids  sdd.mission  active  5 entries  (child)  Channel identity and renameable handles
+# m-cortex-shell  sdd.mission  active  3 entries  (child)  Cortex app shell
 ```
 
 ## `cynapse channel delete`
 
-Erase every entry in a channel outside `cynapse.*`, leaving tombstones, and move it to the reserved
-lifecycle state `deleted`, which `channel list` and `channel tree` hide
-([State and lifecycle](/cynapse/concepts/state-and-lifecycle/#deleting-a-channel)). Logged as one
-`cynapse.channel.deleted` entry with the count. Needs `--as`, which the log records; anyone may delete,
-since no caller can be verified. Deleting it again with nothing new prints the last delete, and
-`state lifecycle <channel> active` restores it. Setting the `deleted` state with `state lifecycle` fails
-with exit `1`; use this command.
+Move a channel to the reserved lifecycle state `deleted`, which `channel list` and `channel tree` hide
+([State and lifecycle](/cynapse/concepts/state-and-lifecycle/#deleting-a-channel)). Its entries stay, and
+`state lifecycle <channel> active` restores it. With `--erase`, every entry is also erased for good; the
+restored channel then holds no content. Needs `--as`; anyone may delete, since no caller can be verified.
+Setting the `deleted` state with `state lifecycle` fails with exit `1`; use this command.
 
 **Usage**
 
 ```bash
-cynapse --as <participant> channel delete <channel>
+cynapse --as <participant> channel delete <channel> [--erase]
 ```
+
+| Option | Effect |
+| --- | --- |
+| `--erase` | Also erase every entry. It cannot be undone. |
 
 **Examples**
 
 ```bash
-cynapse --as alice channel delete review-12
-# deleted review-12, erasing 14 entries  logged review-12#31
+cynapse --as builder channel delete notes-12
+# deleted notes-12
+cynapse --as builder channel delete notes-12 --erase
+# deleted notes-12, erasing 1 entry
 ```
 
 ## `cynapse channel tree`
@@ -209,9 +211,9 @@ cynapse channel tree epic-store
 ```
 
 ```text
-epic-store  sdd.epic  active  8 entries  (child)  Persisted store
-  m-seq-order  sdd.mission  reconciled  29 entries  (child)  Assign seq under the write lock
-  m-channel-ids  sdd.mission  active  12 entries  (child)  Channel identity and renameable handles
+epic-store  sdd.epic  active  3 entries  (child)  Persisted store
+  …
+  m-channel-ids  sdd.mission  active  5 entries  (child)  Channel identity and renameable handles
 ```
 
 Under `--json` the output is an array of [`ChannelTree`](/cynapse/api/types/#channeltree) nodes.
@@ -219,7 +221,7 @@ Under `--json` the output is an array of [`ChannelTree`](/cynapse/api/types/#cha
 ## `cynapse channel rename`
 
 Give a channel a new handle. The old handle stays as an alias and keeps resolving, so existing
-`handle#seq` references do not break. Appends a `cynapse.channel.renamed` entry. Renaming to the
+references by the old handle do not break. Renaming to the
 channel's current handle changes nothing; a handle owned by another channel fails with exit `1`.
 
 **Usage**
@@ -260,7 +262,7 @@ the channel.
 
 ```bash
 cynapse channel resolve --store gh --native-id I_kwDOabc123
-# gh:spikyuni/cynapse-12  demo.issue  active  1 entries  Issue 12
+# gh:spikyuni/cynapse-12  demo.issue  active  0 entries  Issue 12
 ```
 
 ```bash
@@ -271,8 +273,7 @@ cynapse channel resolve --store gh --native-id nope
 ## `cynapse channel add-key`
 
 Add an alias [key](/cynapse/concepts/subjects/#channels-keyed-by-subject) to a channel, as when the
-subject moved and its store gave it a new native id. Both ids then resolve to the channel. Appends a
-`cynapse.channel.subject-added` entry. Adding a key the channel already has changes nothing; a key
+subject moved and its store gave it a new native id. Both ids then resolve to the channel. Adding a key the channel already has changes nothing; a key
 that already keys another channel fails with exit `1`.
 
 **Usage**
@@ -295,9 +296,8 @@ cynapse --as sdd-conductor channel add-key gh:spikyuni/cynapse-12 --store gh --n
 
 ## `cynapse channel owner`
 
-Change the owner of an address channel. Appends a `cynapse.channel.owner-changed` entry recording
-the old and new owner. The new owner becomes a member with role `owner`, and the old owner stays a
-member with role `member`; each change appends a `cynapse.member.joined` entry. An [address channel](/cynapse/concepts/subjects/#address-channels-and-owners) is
+Change the owner of an address channel. The new owner becomes a member with role `owner`, and the old
+owner stays a member with role `member`. An [address channel](/cynapse/concepts/subjects/#address-channels-and-owners) is
 created with an owner; a work channel has none, so this fails on one with exit `1`.
 
 **Usage**
@@ -316,7 +316,7 @@ cynapse --as sdd-conductor channel owner alice-box bob
 ## `cynapse channel pin`
 
 Pin an entry in its own channel. The pinned entries appear in
-[`channel show`](#cynapse-channel-show). Appends a `cynapse.pinned` entry referencing the target. A deleted
+[`channel show`](#cynapse-channel-show). A retracted or erased
 entry can't be pinned: the command fails with exit `1`.
 
 **Usage**
@@ -328,16 +328,15 @@ cynapse channel pin <entry>
 **Examples**
 
 ```bash
-cynapse --as sdd-conductor channel pin notes-2#2
-# pinned notes-2#2
+cynapse --as sdd-conductor channel pin 729s7trf/145
+# pinned 729s7trf/145 in notes-2
 ```
 
 ## `cynapse channel view`
 
 Save a filter as a named [view](/cynapse/concepts/views/) on a channel, then apply it with
 [`entry list --view`](/cynapse/cli/entry/#cynapse-entry-list). Defining a view with an existing name
-replaces its filter. With no filter options the view matches every entry. Appends a
-`cynapse.view.defined` entry.
+replaces its filter. With no filter options the view matches every entry.
 
 **Usage**
 
@@ -357,8 +356,8 @@ cynapse channel view <channel> <name> [options]
 **Examples**
 
 ```bash
-# Everything except the cynapse.* bookkeeping entries
-cynapse --as sdd-conductor channel view notes-2 distilled --exclude-type 'cynapse.*'
+# Everything except gate verdicts
+cynapse --as sdd-conductor channel view notes-2 distilled --exclude-type sdd.gate
 ```
 
 ```bash

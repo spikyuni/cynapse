@@ -27,7 +27,7 @@ question with one command, answers where it was asked, and clears the wait.
 
 **Main flow**
 
-1. The agent appends the question to the work channel.
+1. The agent appends the question to the work channel, awaiting the person.
 2. The agent opens a `needs-input` state record that names the person and the question.
 3. The person lists the open state records waiting on them, across every channel.
 4. The person reads the question and replies to it with a decision.
@@ -48,57 +48,61 @@ question with one command, answers where it was asked, and clears the wait.
 **Given** a mission channel with the conductor and the Council as members:
 
 ```console
-$ cynapse --as conductor channel create m-seq-order --type sdd.mission \
-    --title "Assign seq under the write lock" --member conductor:conductor --member council:approver
-created m-seq-order  sdd.mission  active  3 entries  Assign seq under the write lock
+$ cynapse --as conductor channel create m-entry-order --type sdd.mission \
+    --title "Order entries by recording" --member conductor:conductor --member council:approver
+created m-entry-order  sdd.mission  active  0 entries  Order entries by recording
 ```
 
 **When** the conductor asks, and records that it waits on the Council:
 
 ```console
-$ cynapse --as conductor entry append m-seq-order --type sdd.question \
-    --body "Compaction removes seq ranges. Record the ranges, or forbid compaction?"
-appended m-seq-order#4  01a11491-baa1-700c-abca-566793bac0c0
+$ cynapse --as conductor entry append m-entry-order --type sdd.question --awaits council \
+    --body "Compaction removes entries. Record what was removed, or forbid compaction?"
+appended zbmpd7zc/97 to m-entry-order
 
-$ cynapse --as conductor state set m-seq-order compaction-seq --kind needs-input \
-    --status open --subject council --entry m-seq-order#4
-m-seq-order  compaction-seq  needs-input  open → council
+$ cynapse --as conductor state set m-entry-order compaction --type needs-input \
+    --status open --participant council --entry zbmpd7zc/97
+m-entry-order  compaction  needs-input  open → council
 ```
 
 **Then** the Council sees what waits on it, and reads the question:
 
 ```console
-$ cynapse --as council state list --status open --subject council
-m-seq-order  compaction-seq  needs-input  open → council
+$ cynapse --as council state list --status open --participant council
+m-entry-order  compaction  needs-input  open → council
 
-$ cynapse --as council entry show m-seq-order#4
-m-seq-order#4  sdd.question  by conductor
-id: 01a11491-baa1-700c-abca-566793bac0c0
-created: 2026-10-07T04:14:17.249Z  recorded: 2026-10-07T04:14:17.250Z
+$ cynapse --as council awaiting
+zbmpd7zc/97  m-entry-order  2026-12-24T11:15:13.488906Z  conductor  sdd.question  Compaction removes entries. Record what was removed, or forbid compaction?
 
-Compaction removes seq ranges. Record the ranges, or forbid compaction?
+$ cynapse --as council entry show zbmpd7zc/97
+zbmpd7zc/97  sdd.question  by conductor
+channel: m-entry-order
+recorded: 2026-12-24T11:15:13.488906Z
+awaits: council
+
+Compaction removes entries. Record what was removed, or forbid compaction?
 ```
 
 **When** the Council decides, resolves the record and marks what it read:
 
 ```console
-$ cynapse --as council entry append m-seq-order --type sdd.decision --parent m-seq-order#4 \
-    --body "Record the ranges, so readers can tell removed from missing."
-appended m-seq-order#6  01a11491-c005-7001-adb3-afc0d1d5180d
+$ cynapse --as council entry append m-entry-order --type sdd.decision --parent zbmpd7zc/97 \
+    --body "Record it, so readers can tell removed from missing."
+appended zbmpd7zc/108 to m-entry-order
 
-$ cynapse --as council state set m-seq-order compaction-seq --kind needs-input \
-    --status resolved --subject council
-m-seq-order  compaction-seq  needs-input  resolved → council
+$ cynapse --as council state set m-entry-order compaction --type needs-input \
+    --status resolved --participant council
+m-entry-order  compaction  needs-input  resolved → council
 
-$ cynapse --as council read m-seq-order --to 7
-council has read m-seq-order up to seq 7
+$ cynapse --as council read m-entry-order --to zbmpd7zc/108
+council has read m-entry-order up to zbmpd7zc/108
 ```
 
 **Then** the conductor finds the decision, and nothing is waiting any more:
 
 ```console
-$ cynapse --as conductor entry list m-seq-order --unread --exclude-type 'cynapse.*'
-m-seq-order#6  2026-10-07T04:14:18.629Z  council  sdd.decision  ↳m-seq-order#4  Record the ranges, so readers can tell removed from missing.
+$ cynapse --as conductor entry list m-entry-order --unread
+zbmpd7zc/108  m-entry-order  2026-12-24T11:15:20.218968Z  council  sdd.decision  ↳zbmpd7zc/97  Record it, so readers can tell removed from missing.
 
 $ cynapse state list --status open
 0 state records found
@@ -106,7 +110,6 @@ $ cynapse state list --status open
 
 ## Related
 
-- [State and lifecycle](/cynapse/concepts/state-and-lifecycle/): state records and their
-  history.
+- [State and lifecycle](/cynapse/concepts/state-and-lifecycle/): state records.
 - [Ask a role](/cynapse/use-cases/ask-a-role/): the same question as a direct message, when
   it isn't about one piece of work.
