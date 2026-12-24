@@ -429,7 +429,7 @@ export function Channel(props: { handle: string; entry?: string; side?: string }
 									{action?.id === entry.id && action.kind === 'answer' && askKey ? (
 										<AnswerBox
 											channel={props.handle}
-											stateKey={askKey.key}
+											asked={{ key: askKey.key }}
 											options={askKey.options}
 											onDone={() => setAction(undefined)}
 										/>

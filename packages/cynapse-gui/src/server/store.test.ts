@@ -58,4 +58,27 @@ describe('the API on the seed store', () => {
 		const status = Object.fromEntries(graph.nodes.map((n: { id: string; status: string }) => [n.id, n.status]))
 		expect(status).toMatchObject({ 'op-store': 'open', 'm-channel-ids': 'claimed', 'm-dm-dedup': 'tombstoned' })
 	})
+
+	it('lists what waits for the Council, and answering it ends the wait', async () => {
+		const store = openGuiStore({ CYNAPSE_GUI_DB: db }).store
+		const app = createApi(store)
+		const { council, items } = await json('/api/participants')
+		const author = items.find((p: { id: string }) => p.id !== council).id
+		const ask = await store.append('graph-agent-comms', {
+			author,
+			type: 'sdd.note',
+			body: 'Ship it?',
+			awaits: [council],
+		})
+		const waiting = async () =>
+			(await (await app.request('/api/triage')).json()).needsInput.map((n: { entry: string }) => n.entry)
+		expect(await waiting()).toContain(ask.id)
+		const res = await app.request('/api/answer', {
+			method: 'POST',
+			body: JSON.stringify({ channel: 'graph-agent-comms', entry: ask.id, body: 'yes' }),
+			headers: { 'content-type': 'application/json' },
+		})
+		expect(res.status).toBe(200)
+		expect(await waiting()).not.toContain(ask.id)
+	})
 })

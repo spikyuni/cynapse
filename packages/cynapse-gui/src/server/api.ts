@@ -127,7 +127,7 @@ export function createApi(store: Store, options: ApiOptions = {}) {
 	})
 
 	app.post('/answer', async (c) => {
-		const body = await c.req.json<{ channel: string; key: string; body: string }>()
+		const body = await c.req.json<Parameters<typeof answer>[1]>()
 		return c.json(await answer(store, body, council))
 	})
 

@@ -104,4 +104,22 @@ describe('memory store', () => {
 		await store.append('m-db', { author: id('a'), type: 'sdd.note', body: 'z' })
 		expect((await store.search({ tags: ['topic:auth'] })).map((e) => e.body)).toEqual(['x', 'y'])
 	})
+
+	it('lists what awaits a participant until they reply to it, or it is retracted', async () => {
+		const store = await storeWithMission()
+		const ask = (body: string) =>
+			store.append('m-auth', { author: id('builder'), type: 'sdd.note', body, awaits: [id('council'), id('a')] })
+		const first = await ask('one')
+		const second = await ask('two')
+		const third = await ask('three')
+		expect((await store.awaiting(id('council'))).map((e) => e.id)).toEqual([first.id, second.id, third.id])
+		const reply = await store.append('m-auth', { author: id('council'), type: 'sdd.note', body: 'y', parent: first.id })
+		await store.retractEntry(second.id, id('builder'))
+		expect((await store.awaiting(id('council'))).map((e) => e.id)).toEqual([third.id])
+		// The wait ends for the one who replied, and for no one else.
+		expect((await store.awaiting(id('a'))).map((e) => e.id)).toEqual([first.id, third.id])
+		await store.retractEntry(reply.id, id('council'))
+		expect((await store.awaiting(id('council'))).map((e) => e.id)).toEqual([first.id, third.id])
+		await expect(store.awaiting('nobody')).rejects.toMatchObject({ code: 'not_found' })
+	})
 })

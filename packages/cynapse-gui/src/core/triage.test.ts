@@ -57,4 +57,47 @@ describe('triage', () => {
 		await store.registerParticipant({ key: 'test:council', kind: 'human', name: 'council' })
 		expect(await triage(store, id('council'))).toEqual({ needsInput: [], arbitrations: [], unread: [] })
 	})
+
+	it('lists what awaits the Council through a wait, after the needs-input states', async () => {
+		const store = await createFixtureStore()
+		const ask = await store.append('coord', {
+			author: id('builder'),
+			type: 'coord.message',
+			body: 'Ship it today?',
+			awaits: [id('council')],
+		})
+		const { needsInput } = await triage(store, id('council'))
+		expect(needsInput).toHaveLength(3)
+		expect(needsInput[2]).toMatchObject({
+			handle: 'coord',
+			entry: ask.id,
+			author: id('builder'),
+			body: 'Ship it today?',
+		})
+		expect(needsInput[2]).not.toHaveProperty('key')
+	})
+
+	it('shows an entry that has a needs-input state and awaits the Council once, with its question', async () => {
+		const store = await createFixtureStore()
+		const ask = await store.append('coord', {
+			author: id('builder'),
+			type: 'sdd.needs-input',
+			body: 'Ship it today?',
+			awaits: [id('council')],
+		})
+		await store.setState(
+			'coord',
+			{
+				key: 'ship',
+				type: 'needs-input',
+				status: 'open',
+				participant: id('council'),
+				entryId: ask.id,
+				value: { question: 'Ship?' },
+			},
+			id('builder'),
+		)
+		const mine = (await triage(store, id('council'))).needsInput.filter((n) => n.entry === ask.id)
+		expect(mine).toEqual([expect.objectContaining({ key: 'ship', question: 'Ship?' })])
+	})
 })

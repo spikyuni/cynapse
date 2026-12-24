@@ -29,5 +29,7 @@
 - The viewer reads and writes as the registered participant named `council`, or the one
   `cynapse gui --as <participant>` names. When nobody is registered under that name, Triage says so
   and shows the commands that register them.
+- In the viewer, "Needs your input" also lists the entries that await the reader, and answering one
+  replies to it, which ends the wait.
 - Text output shows a participant's name instead of the id, with the id where two active
   participants share the name. `--json` keeps ids.

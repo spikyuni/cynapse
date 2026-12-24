@@ -28,38 +28,51 @@ export async function rulings(store: Store, ref: string): Promise<Record<string,
 	return out
 }
 
+/** Answers what asks the Council: a needs-input record by its `key`, or an entry that awaits them. */
 export async function answer(
 	store: Store,
-	input: { channel: string; key: string; body: string; choice?: string },
+	input: { channel: string; body: string; choice?: string } & ({ key: string } | { entry: string }),
 	reader?: string,
 ): Promise<Entry> {
 	const council = await councilId(store, reader)
-	const record = (
-		await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: council })
-	).find((r) => r.key === input.key)
-	if (!record) throw new ActionError(`no open needs-input '${input.key}' for the Council in ${input.channel}`)
+	const open = await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: council })
+	const byKey = 'key' in input
+	const record = open.find((r) => (byKey ? r.key === input.key : r.entryId === input.entry))
+	if (byKey && !record) throw new ActionError(`no open needs-input '${input.key}' for the Council in ${input.channel}`)
+	// A reply to the asking entry is what ends the Council's wait on it.
+	const asked = byKey ? record?.entryId : input.entry
+	if (!byKey && !record && !(await awaited(store, council, input.channel, input.entry))) {
+		throw new ActionError(`${short(input.entry)} in ${input.channel} waits for no answer from the Council`)
+	}
 	const entry = await store.append(input.channel, {
 		author: council,
 		type: 'council.answer',
 		body: input.body,
-		parent: record.entryId,
+		parent: asked,
 		...(input.choice !== undefined && {
-			data: { choice: input.choice, question: (record.value as { question?: unknown } | undefined)?.question },
+			data: { choice: input.choice, question: (record?.value as { question?: unknown } | undefined)?.question },
 		}),
 	})
-	await store.setState(
-		input.channel,
-		{
-			key: record.key,
-			type: record.type,
-			status: 'resolved',
-			participant: council,
-			entryId: record.entryId,
-			value: record.value,
-		},
-		council,
-	)
+	if (record) {
+		await store.setState(
+			input.channel,
+			{
+				key: record.key,
+				type: record.type,
+				status: 'resolved',
+				participant: council,
+				entryId: record.entryId,
+				value: record.value,
+			},
+			council,
+		)
+	}
 	return entry
+}
+
+async function awaited(store: Store, participant: string, ref: string, entry: string): Promise<boolean> {
+	const channel = await store.getChannel(ref)
+	return (await store.awaiting(participant)).some((e) => e.id === entry && e.channelId === channel?.id)
 }
 
 export async function ruleOnDecision(

@@ -8,12 +8,18 @@ import type { Route } from '../route.ts'
 
 type Item = { key: string; route: Route }
 
-export function AnswerBox(props: { channel: string; stateKey: string; options?: string[]; onDone: () => void }) {
+export function AnswerBox(props: {
+	channel: string
+	/** What is answered: a needs-input record, or an entry that awaits the Council. */
+	asked: { key: string } | { entry: string }
+	options?: string[]
+	onDone: () => void
+}) {
 	const [body, setBody] = useState('')
 	const [error, setError] = useState<string>()
 	const submit = async (choice?: string) => {
 		try {
-			await post('/api/answer', { channel: props.channel, key: props.stateKey, body: body.trim() || choice, choice })
+			await post('/api/answer', { channel: props.channel, ...props.asked, body: body.trim() || choice, choice })
 			props.onDone()
 		} catch (err) {
 			setError((err as Error).message)
@@ -65,7 +71,7 @@ export function Triage() {
 			data
 				? [
 						...data.needsInput.map((n) => ({
-							key: `n:${n.handle}:${n.key}`,
+							key: `n:${n.handle}:${n.key ?? n.entry}`,
 							route: { view: 'channel', handle: n.handle, entry: n.entry } as Route,
 						})),
 						...data.arbitrations.map((a) => ({
@@ -123,7 +129,7 @@ export function Triage() {
 				<h2>Needs your input</h2>
 				{data.needsInput.length === 0 ? <Empty what="needs-input for the Council" /> : null}
 				{data.needsInput.map((n) => {
-					const key = `n:${n.handle}:${n.key}`
+					const key = `n:${n.handle}:${n.key ?? n.entry}`
 					return (
 						<div key={key} className="card alert" data-selected={selected === key}>
 							<div className="entry-head">
@@ -152,7 +158,7 @@ export function Triage() {
 							{answering === key ? (
 								<AnswerBox
 									channel={n.handle}
-									stateKey={n.key}
+									asked={n.key === undefined ? { entry: n.entry } : { key: n.key }}
 									options={n.options}
 									onDone={() => setAnswering(undefined)}
 								/>

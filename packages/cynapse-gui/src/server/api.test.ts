@@ -179,3 +179,45 @@ describe('the reader', () => {
 		expect(ruled.author).toBe(id('builder'))
 	})
 })
+
+describe('answering a wait', () => {
+	const post = (app: ReturnType<typeof createApi>, body: unknown) =>
+		app.request('/api/answer', {
+			method: 'POST',
+			body: JSON.stringify(body),
+			headers: { 'content-type': 'application/json' },
+		})
+	const asking = async (type = 'coord.message') => {
+		const { store, app } = await world()
+		const ask = await store.append('coord', { author: id('builder'), type, body: 'Ship?', awaits: [id('council')] })
+		return { store, app, ask }
+	}
+
+	it('replies to the entry, which ends the wait', async () => {
+		const { store, app, ask } = await asking()
+		const res = await post(app, { channel: 'coord', entry: ask.id, body: 'yes' })
+		expect(res.status).toBe(200)
+		expect(await res.json()).toMatchObject({ type: 'council.answer', parent: ask.id, author: id('council') })
+		expect(await store.awaiting(id('council'))).toEqual([])
+		const triage = await json(app.request('/api/triage'))
+		expect(triage.needsInput.map((n: { entry: string }) => n.entry)).not.toContain(ask.id)
+	})
+
+	it('resolves the needs-input state on the same entry too', async () => {
+		const { store, app, ask } = await asking('sdd.needs-input')
+		await store.setState(
+			'coord',
+			{ key: 'ship', type: 'needs-input', status: 'open', participant: id('council'), entryId: ask.id },
+			id('builder'),
+		)
+		expect((await post(app, { channel: 'coord', entry: ask.id, body: 'yes' })).status).toBe(200)
+		expect(await store.states({ channel: 'coord', type: 'needs-input', status: 'open' })).toEqual([])
+	})
+
+	it('refuses an entry that waits for no answer from the reader', async () => {
+		const { app, ask } = await asking()
+		await post(app, { channel: 'coord', entry: ask.id, body: 'yes' })
+		const again = await post(app, { channel: 'coord', entry: ask.id, body: 'no' })
+		expect(again.status).toBe(400)
+	})
+})

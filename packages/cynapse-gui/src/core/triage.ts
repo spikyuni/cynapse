@@ -4,8 +4,8 @@ import type { EntryPoint, Store } from './model.ts'
 type NeedsInput = {
 	handle: string
 	title: string
-	/** State key, used to resolve the record. */
-	key: string
+	/** State key, used to resolve the record; absent when only a wait asks (`awaits`). */
+	key?: string
 	/** The id of the asking entry. */
 	entry: string
 	type: string
@@ -60,6 +60,24 @@ export async function triage(store: Store, participant: string | undefined): Pro
 		}),
 	)
 
+	// A wait asks too. One that a needs-input state already lists is not listed again.
+	const listed = new Set(open.map((record) => record.entryId))
+	const waits = (participant ? await store.awaiting(participant) : []).flatMap((asked): NeedsInput[] => {
+		const channel = byId.get(asked.channelId)
+		if (!channel || listed.has(asked.id)) return []
+		return [
+			{
+				handle: channel.handle,
+				title: channel.title,
+				entry: asked.id,
+				type: asked.type,
+				author: asked.author,
+				body: asked.body,
+				createdAt: asked.createdAt,
+			},
+		]
+	})
+
 	const answers = new Map((await store.states({ type: 'pending-answers' })).map((r) => [r.channelId, r]))
 	const arbitrations = channels.flatMap((channel) => {
 		const record = answers.get(channel.id)
@@ -88,7 +106,7 @@ export async function triage(store: Store, participant: string | undefined): Pro
 		})
 		.sort((a, b) => b.count - a.count)
 
-	return { needsInput: asks.flat(), arbitrations, unread }
+	return { needsInput: [...asks.flat(), ...waits], arbitrations, unread }
 }
 
 /** Lifecycle states in which an arbitration no longer needs anyone. */

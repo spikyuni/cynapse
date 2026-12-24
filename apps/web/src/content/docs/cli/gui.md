@@ -32,6 +32,9 @@ The server listens on `127.0.0.1` only. If the port is taken the command exits `
 `port 4173 is in use; pass --port <n> to pick another`. `--db` selects the store, as for every
 command.
 
+Triage's "Needs your input" lists the open needs-input records for that participant and the entries
+that [await](/cynapse/cli/read/#cynapse-awaiting) their answer; answering replies to the entry, which ends the wait.
+
 The viewer reads and writes as a registered participant. While nobody is registered under that name,
 Triage says so and every write is refused; Hierarchy and Search still work. A `service` participant
 registers a human, so registering `council` takes two commands (add the same `--db` if you use one):

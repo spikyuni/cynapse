@@ -278,6 +278,15 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 				})
 				.sort((a, b) => a.handle.localeCompare(b.handle))
 		},
+		async awaiting(participant) {
+			mustKnow(participant)
+			// Retracting the asking entry drops its `awaits`; retracting a reply brings the wait back.
+			return entries.filter(
+				(e) =>
+					e.awaits?.includes(participant) &&
+					!entries.some((reply) => reply.parent === e.id && reply.author === participant && !reply.deleted),
+			)
+		},
 		async views(ref) {
 			const id = mustChannel(ref).id
 			return views.filter((v) => v.channelId === id)

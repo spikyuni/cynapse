@@ -35,6 +35,7 @@ export type Store = Pick<
 	| 'search'
 	| 'states'
 	| 'unread'
+	| 'awaiting'
 	| 'views'
 	| 'participants'
 	| 'append'

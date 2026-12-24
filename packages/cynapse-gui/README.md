@@ -69,7 +69,8 @@ What the Council wants to see and do, and where the GUI answers it.
 
 1. **Triage: what needs my hands.** The landing view (`/`, `g t`). It lists every open
    needs-input and escalation addressed to the Council, with the asking entry, the
-   question, and the options offered. It lists every arbitration that is still open,
+   question, and the options offered, and every entry that waits for the Council's answer
+   (`awaits`); an entry that is both shows once. It lists every arbitration that is still open,
    whose answer is missing, and whether the answers are in but split. It shows unread
    counts per channel, most unread first. `a` answers the selected item in place.
 2. **Navigate the work hierarchy.** `/tree` (`g h`) nests channels through their anchors:
@@ -102,8 +103,9 @@ What the Council wants to see and do, and where the GUI answers it.
    follows the selection.
 9. **Council actions,** written through the store as ordinary entries and state changes:
    - mark a channel read (`r`) — moves the Council's cursor;
-   - answer a needs-input or escalation (`a`) — appends `council.answer` as a reply to
-     the asking entry, with the chosen option in its payload, and resolves the record;
+   - answer a needs-input, escalation or wait (`a`) — appends `council.answer` as a reply to
+     the asking entry, which ends the wait; a needs-input record gets the chosen option in
+     the payload and is resolved;
    - ratify or override a decision (`R` / `O`) — appends a ratify or override
      entry in the decision's namespace (`truss.ratify` for a `truss.decision`,
      `sdd.override` for an `sdd.decision`) as a reply to the decision. A decision is
