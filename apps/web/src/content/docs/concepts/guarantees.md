@@ -116,7 +116,7 @@ Every CLI error prints a `help:` line with a next step.
   else; references to them are strings.
 - **It doesn't expire anything.** There are no leases, time-to-live values or retention
   rules yet.
-- **It doesn't edit entries yet** ([#62](https://github.com/spikyuni/cynapse/issues/62)).
+- **It keeps no readable history of edits.** An entry says who last changed its body, and when.
 - **It doesn't search text.** Filters match type, tag, author and position, not the body.
 
 ## Related

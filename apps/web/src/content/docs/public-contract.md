@@ -100,8 +100,8 @@ listing is `{ count: 0, entity, items: [] }`, where `entity` names what was empt
 | `channel resolve` | `Channel` |
 | `channel add-key` | `Channel` |
 | `channel owner` | `Channel` |
-| `channel pin` | `Channel` |
-| `channel view` | `Channel` |
+| `channel pin` | `Entry` |
+| `channel view` | `View` |
 | `channel delete` | `DeletedChannel` |
 | `entry append` | `Entry` |
 | `entry send` | `Entry` |

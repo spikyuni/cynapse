@@ -37,7 +37,7 @@ function deletedText(entry: Entry, name: ParticipantNames): string {
 
 export function channelLine(channel: Channel): string {
 	const child = channel.anchor ? '  (child)' : ''
-	return `${channel.handle}  ${channel.type}  ${channel.lifecycle}  ${channel.stats.entries} entries${child}  ${channel.title}`
+	return `${channel.handle}  ${channel.type}  ${channel.lifecycle}  ${entryCount(channel.stats)}${child}  ${channel.title}`
 }
 
 export function stateLine(state: StateRecord, name: ParticipantNames, handle?: string): string {
@@ -60,9 +60,7 @@ export function briefing(brief: Briefing, name: ParticipantNames): string {
 	if (channel.refs.length) lines.push(`refs: ${channel.refs.map((ref) => renderRef(ref).markdown).join(', ')}`)
 	if (channel.conventions.length) lines.push(`conventions: ${channel.conventions.join(', ')}`)
 	const unread = channel.stats.unread === undefined ? '' : `, ${channel.stats.unread} unread`
-	lines.push(
-		`stats: ${channel.stats.entries} entries${channel.stats.last ? `, last ${channel.stats.last}` : ''}${unread}`,
-	)
+	lines.push(`stats: ${entryCount(channel.stats)}${channel.stats.last ? `, last ${channel.stats.last}` : ''}${unread}`)
 	if (brief.states.length) lines.push('open state:', ...brief.states.map((s) => `  ${stateLine(s, name)}`))
 	if (brief.pinned.length) lines.push('pinned:', ...brief.pinned.map((e) => `  ${entryLine(e, name)}`))
 	if (brief.views.length) lines.push(`views: ${brief.views.map((v) => v.name).join(', ')}`)
@@ -90,4 +88,10 @@ export function subjectText(subject: SubjectId): string {
 
 function truncate(text: string, max: number): string {
 	return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/** A count that stopped at its cap says so. */
+function entryCount({ entries, more }: Channel['stats']): string {
+	if (more) return `${entries} entries or more`
+	return `${entries} ${entries === 1 ? 'entry' : 'entries'}`
 }

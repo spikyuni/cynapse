@@ -4,7 +4,8 @@ description: "One item in a channel: its identity, threads, awaited replies, pay
 ---
 
 An **entry** is one item in a [channel](/cynapse/concepts/channels/): a message, an event,
-a decision, an answer. An entry is something a participant wrote; cynapse writes none of
+a decision, an answer.
+Its author or anyone else can change its body with `entry edit`, and the entry says who did. An entry is something a participant wrote; cynapse writes none of
 its own.
 
 ## Identity
@@ -55,8 +56,6 @@ replies it awaits end, and the entry carries `deleted: { at, by }`.
 
 `deleteChannel` hides a channel, and erases its entries only when asked
 ([State and lifecycle](/cynapse/concepts/state-and-lifecycle/#deleting-a-channel)).
-
-Editing an entry is not built ([#62](https://github.com/spikyuni/cynapse/issues/62)).
 
 ## What an entry holds
 

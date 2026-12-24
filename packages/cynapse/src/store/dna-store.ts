@@ -911,7 +911,10 @@ export class DnaStore implements Store {
 		const message = await this.#requireMessage(entryId)
 		const by = await this.#author(author)
 		if (message.erased)
-			throw new CynapseError(`${message.id} was erased, so it cannot be restored`, { code: 'deleted' })
+			throw new CynapseError(`${message.id} was erased, so it cannot be restored`, {
+				code: 'deleted',
+				help: 'an erased entry is gone; write a new one',
+			})
 		if (!isRetraction(message.text)) return this.#toEntry(message)
 		// What the retraction captured together is withdrawn together: the replacement, its mark,
 		// and the withdrawal of each wait, which brings the wait back.

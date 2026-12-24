@@ -40,7 +40,8 @@ example apart from your own cynapse store, point `CYNAPSE_GUI_DB` elsewhere for 
 (`PORT`, default 4173). `pnpm gui screenshots [url]` captures every view from a
 running GUI with Playwright and the system Chrome.
 
-The GUI reads and writes as the participant `council`, so it is local only. It listens
+The GUI reads and writes as the registered participant named `council` (`pnpm seed` registers
+one), so it is local only. It listens
 on 127.0.0.1, and the API refuses a Host other than `127.0.0.1` or `localhost` on the
 served port (DNS rebinding), a write that is not `application/json` (a cross-site form),
 and a write whose `Origin` is another site.
