@@ -15,7 +15,11 @@
 - The store no longer writes `cynapse.*` log entries.
 - `entry delete` retracts, and `entry restore` undoes it; `--erase` removes for good.
   `channel delete` hides the channel, and erases only with `--erase`.
-- `entry append --id` is `--key`.
+- `entry append --id` is `--key`. New: `entry edit` and `editEntry`.
+- An address channel's owner is a member of it, so it shows in the owner's `unread`.
+- A full disk or a damaged store fails with `storage`, and an unanswered request with `busy`.
+- A type prefix filter such as `sdd.*` is literal and case-sensitive.
+- `createChannel` takes `members` and `refs`, written with the channel.
 - A wait ends when the person awaited answers or handles the message. New: `--awaits`,
   `--mention`, and `cynapse awaiting`.
 - Naming a participant no longer creates one. The library takes ids and refuses an unknown one
