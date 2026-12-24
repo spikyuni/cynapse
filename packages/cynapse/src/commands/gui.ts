@@ -18,7 +18,7 @@ export function registerGui(program: Command): void {
 			try {
 				gui = await start({ store, port })
 			} catch (error) {
-				store.close()
+				await store.close()
 				if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
 					throw new CynapseError(`port ${port} is in use; pass --port <n> to pick another`, {
 						code: 'port_in_use',
@@ -32,7 +32,7 @@ export function registerGui(program: Command): void {
 			// The server keeps the process alive; the store stays open until it stops.
 			onStop(async () => {
 				await gui.close()
-				store.close()
+				await store.close()
 			})
 		})
 }

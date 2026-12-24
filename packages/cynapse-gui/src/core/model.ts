@@ -10,14 +10,21 @@ export type {
 	Entry,
 	EntryMatch,
 	EntryQuery,
+	ListChannelsQuery,
+	Member,
 	NewParticipant,
 	Participant,
 	SearchQuery,
 	SetStateInput,
 	StateQuery,
 	StateRecord,
+	UnreadCount,
 	View,
+	ViewFilter,
 } from 'cynapse'
+
+/** An entry to link to: its channel's handle and its id. */
+export type EntryPoint = { handle: string; entry: string }
 
 export type Store = Pick<
 	CynapseStore,

@@ -23,41 +23,42 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 		throw err
 	})
 
-	app.get('/triage', (c) => c.json(triage(store, participant)))
-	app.get('/tree', (c) => c.json(hierarchy(store, participant)))
-	app.get('/waits', (c) => c.json(waits(store)))
+	app.get('/triage', async (c) => c.json(await triage(store, participant)))
+	app.get('/tree', async (c) => c.json(await hierarchy(store, participant)))
+	app.get('/waits', async (c) => c.json(await waits(store)))
 
-	app.get('/channels', (c) => c.json(store.listChannels({ type: c.req.query('type') || undefined })))
+	app.get('/channels', async (c) => c.json(await store.listChannels({ type: c.req.query('type') || undefined })))
 
-	app.get('/channels/:handle', (c) => {
-		const channel = store.getChannel(c.req.param('handle'))
+	app.get('/channels/:handle', async (c) => {
+		const channel = await store.getChannel(c.req.param('handle'))
 		if (!channel) return c.json({ error: `unknown channel: ${c.req.param('handle')}` }, 404)
-		const parent = channel.parent && store.getChannel(channel.parent.channelId)
+		const parent = channel.anchor && (await store.getChannel(channel.anchor.channelId))
+		const pinned = await Promise.all(channel.pinned.map((id) => store.entry(id)))
 		return c.json({
 			channel,
-			anchor: parent && channel.parent ? `${parent.handle}#${channel.parent.seq}` : undefined,
-			members: members(store, channel.id),
-			waits: waits(store, channel.id),
-			children: store.children(channel.id).map((s) => ({
+			anchor: parent && channel.anchor ? { handle: parent.handle, entry: channel.anchor.entryId } : undefined,
+			members: await members(store, channel.id),
+			waits: await waits(store, channel.id),
+			children: (await store.children(channel.id)).map((s) => ({
 				handle: s.handle,
 				title: s.title,
 				type: s.type,
-				state: s.state,
-				anchorSeq: s.parent?.seq,
+				state: s.lifecycle,
+				anchorEntry: s.anchor?.entryId,
 			})),
-			pinned: channel.pinned.flatMap((seq) => store.entry(`${channel.handle}#${seq}`) ?? []),
-			views: store.views(channel.id).map((v) => v.name),
-			states: store.states({ channel: channel.id }),
-			rulings: rulings(store, channel.id),
-			idRefs: payloadIdRefs(store, store.entries(channel.id)),
+			pinned: pinned.filter((e) => e !== undefined),
+			views: (await store.views(channel.id)).map((v) => v.name),
+			states: await store.states({ channel: channel.id }),
+			rulings: await rulings(store, channel.id),
+			idRefs: await payloadIdRefs(store, await store.entries(channel.id)),
 		})
 	})
 
-	app.get('/channels/:handle/entries', (c) => {
+	app.get('/channels/:handle/entries', async (c) => {
 		const handle = c.req.param('handle')
-		if (!store.getChannel(handle)) return c.json({ error: `unknown channel: ${handle}` }, 404)
+		if (!(await store.getChannel(handle))) return c.json({ error: `unknown channel: ${handle}` }, 404)
 		return c.json(
-			store.entries(handle, {
+			await store.entries(handle, {
 				view: c.req.query('view') || undefined,
 				types: list(c.req.query('types')),
 				tags: list(c.req.query('tags')),
@@ -65,9 +66,9 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 		)
 	})
 
-	app.get('/search', (c) =>
+	app.get('/search', async (c) =>
 		c.json(
-			store.search({
+			await store.search({
 				types: list(c.req.query('types')),
 				tags: list(c.req.query('tags')),
 				channels: list(c.req.query('channels')),
@@ -75,40 +76,45 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 		),
 	)
 
-	app.get('/facets', (c) => {
-		const entries = store.search({})
+	app.get('/facets', async (c) => {
+		const entries = await store.search({})
 		return c.json({
 			types: [...new Set(entries.map((e) => e.type))].sort(),
 			tags: [...new Set(entries.flatMap((e) => e.tags))].sort(),
 		})
 	})
 
-	app.get('/provenance/:handle/:seq', (c) => {
-		const trail = provenance(store, `${c.req.param('handle')}#${c.req.param('seq')}`)
+	// An entry id holds a `/`, so these take the rest of the path.
+	app.get('/entries/:id{.+}', async (c) => {
+		const entry = await store.entry(c.req.param('id'))
+		return entry ? c.json(entry) : c.json({ error: 'unknown entry' }, 404)
+	})
+
+	app.get('/provenance/:id{.+}', async (c) => {
+		const trail = await provenance(store, c.req.param('id'))
 		return trail ? c.json(trail) : c.json({ error: 'unknown entry' }, 404)
 	})
 
-	app.get('/graph/:handle', (c) => {
+	app.get('/graph/:handle', async (c) => {
 		const handle = c.req.param('handle')
-		if (!store.getChannel(handle)) return c.json({ error: `unknown channel: ${handle}` }, 404)
-		const at = c.req.query('at')
-		return c.json(foldGraph(store.entries(handle), at ? Number(at) : undefined))
+		if (!(await store.getChannel(handle))) return c.json({ error: `unknown channel: ${handle}` }, 404)
+		return c.json(foldGraph(await store.entries(handle), c.req.query('at') || undefined))
 	})
 
 	app.post('/channels/:handle/read', async (c) => {
-		const body = await c.req.json<{ seq?: number }>().catch(() => ({}) as { seq?: number })
-		store.markRead(c.req.param('handle'), participant, body.seq)
+		const body = await c.req.json<{ entry?: string }>().catch(() => ({}) as { entry?: string })
+		await store.markRead(c.req.param('handle'), participant, body.entry)
 		return c.json({ ok: true })
 	})
 
 	app.post('/answer', async (c) => {
 		const body = await c.req.json<{ channel: string; key: string; body: string }>()
-		return c.json(answer(store, body))
+		return c.json(await answer(store, body))
 	})
 
 	app.post('/rule', async (c) => {
 		const body = await c.req.json<{ ref: string; ruling: 'ratify' | 'override'; body?: string }>()
-		return c.json(ruleOnDecision(store, body))
+		return c.json(await ruleOnDecision(store, body))
 	})
 
 	return app

@@ -2,25 +2,25 @@ import type { SubjectId } from '../channel-key.js'
 import { renderRef } from '../refs.js'
 import type { Briefing, Channel, ChannelTree, Entry, Participant, StateRecord } from '../store/types.js'
 
-/** One line per entry: `auth#3  alice  sdd.decision  [tags]  first line of body`. */
+/** One line per entry: `<id>  auth  <time>  alice  sdd.decision  [tags]  first line of body`. */
 export function entryLine(entry: Entry): string {
 	const tags = entry.tags.length ? `  [${entry.tags.join(', ')}]` : ''
-	const reply = entry.parentSeq ? `  ↳${entry.channel}#${entry.parentSeq}` : ''
+	const reply = entry.parent ? `  ↳${entry.parent}` : ''
 	const firstLine = entry.body.split('\n', 1)[0] ?? ''
-	const summary = entry.deleted
-		? `(deleted by ${entry.deleted.by})`
-		: firstLine || (entry.data ? JSON.stringify(entry.data) : '')
-	return `${entry.channel}#${entry.seq}  ${entry.createdAt}  ${entry.author}  ${entry.type}${tags}${reply}${summary ? `  ${truncate(summary, 100)}` : ''}`
+	const summary = entry.deleted ? deletedText(entry) : firstLine || (entry.data ? JSON.stringify(entry.data) : '')
+	return `${entry.id}  ${entry.channel}  ${entry.createdAt}  ${entry.author}  ${entry.type}${tags}${reply}${summary ? `  ${truncate(summary, 100)}` : ''}`
 }
 
 export function entryDetail(entry: Entry): string {
 	const lines = [
-		`${entry.channel}#${entry.seq}  ${entry.type}  by ${entry.author}`,
-		`id: ${entry.id}`,
-		`created: ${entry.createdAt}  recorded: ${entry.recordedAt}`,
+		`${entry.id}  ${entry.type}  by ${entry.author}`,
+		`channel: ${entry.channel}`,
+		`recorded: ${entry.createdAt}`,
 	]
-	if (entry.deleted) lines.push(`deleted: ${entry.deleted.at} by ${entry.deleted.by}`)
-	if (entry.parent) lines.push(`parent: ${entry.channel}#${entry.parentSeq}  root: ${entry.channel}#${entry.rootSeq}`)
+	if (entry.deleted) lines.push(deletedText(entry))
+	if (entry.parent) lines.push(`parent: ${entry.parent}  root: ${entry.root}`)
+	if (entry.awaits) lines.push(`awaits: ${entry.awaits.join(', ')}`)
+	if (entry.mentions) lines.push(`mentions: ${entry.mentions.join(', ')}`)
 	if (entry.tags.length) lines.push(`tags: ${entry.tags.join(', ')}`)
 	if (entry.refs.length) lines.push(`refs: ${entry.refs.map((ref) => renderRef(ref).markdown).join(', ')}`)
 	if (entry.data) lines.push(`data: ${JSON.stringify(entry.data)}`)
@@ -28,37 +28,44 @@ export function entryDetail(entry: Entry): string {
 	return lines.join('\n')
 }
 
+function deletedText(entry: Entry): string {
+	const how = entry.deleted?.erased ? 'erased' : 'retracted'
+	return `(${how}${entry.deleted?.by ? ` by ${entry.deleted.by}` : ''})`
+}
+
 export function channelLine(channel: Channel): string {
-	const parent = channel.parent ? '  (child)' : ''
-	return `${channel.handle}  ${channel.type}  ${channel.state}  ${channel.stats.entries} entries${parent}  ${channel.title}`
+	const child = channel.anchor ? '  (child)' : ''
+	return `${channel.handle}  ${channel.type}  ${channel.lifecycle}  ${channel.stats.entries} entries${child}  ${channel.title}`
 }
 
 export function stateLine(state: StateRecord, handle?: string): string {
-	const subject = state.subject ? ` → ${state.subject}` : ''
+	const subject = state.participant ? ` → ${state.participant}` : ''
 	const value = state.value === undefined ? '' : `  ${truncate(JSON.stringify(state.value), 80)}`
-	return `${handle ? `${handle}  ` : ''}${state.key}  ${state.kind}  ${state.status}${subject}${value}`
+	return `${handle ? `${handle}  ` : ''}${state.key}  ${state.type}  ${state.status}${subject}${value}`
 }
 
 export function briefing(brief: Briefing): string {
 	const { channel } = brief
-	const lines = [`${channel.handle}  ${channel.type}  ${channel.state}`, channel.title]
+	const lines = [`${channel.handle}  ${channel.type}  ${channel.lifecycle}`, channel.title]
 	lines.push(channel.owner ? `address of ${channel.owner}` : 'work channel')
 	if (channel.subjects.length) lines.push(`keys: ${channel.subjects.map(subjectText).join(', ')}`)
 	if (channel.purpose) lines.push(`purpose: ${channel.purpose}`)
-	if (channel.parent) lines.push(`parent anchor: ${channel.parent.entryId} (seq ${channel.parent.seq})`)
+	if (channel.anchor) lines.push(`anchor: ${channel.anchor.entryId}`)
 	if (channel.aliases.length) lines.push(`aliases: ${channel.aliases.join(', ')}`)
 	lines.push(
-		`members: ${channel.members.length ? channel.members.map((m) => `${m.participant} (${m.role}, read ${m.cursor})`).join(', ') : 'none'}`,
+		`members: ${channel.members.length ? channel.members.map((m) => `${m.participant} (${m.role}${m.cursor ? `, read ${m.cursor}` : ''})`).join(', ') : 'none'}`,
 	)
-	if (channel.context.length) lines.push(`context: ${channel.context.map((ref) => renderRef(ref).markdown).join(', ')}`)
+	if (channel.refs.length) lines.push(`refs: ${channel.refs.map((ref) => renderRef(ref).markdown).join(', ')}`)
 	if (channel.conventions.length) lines.push(`conventions: ${channel.conventions.join(', ')}`)
 	const unread = channel.stats.unread === undefined ? '' : `, ${channel.stats.unread} unread`
-	lines.push(`stats: ${channel.stats.entries} entries, last seq ${channel.stats.lastSeq}${unread}`)
+	lines.push(
+		`stats: ${channel.stats.entries} entries${channel.stats.last ? `, last ${channel.stats.last}` : ''}${unread}`,
+	)
 	if (brief.states.length) lines.push('open state:', ...brief.states.map((s) => `  ${stateLine(s)}`))
 	if (brief.pinned.length) lines.push('pinned:', ...brief.pinned.map((e) => `  ${entryLine(e)}`))
 	if (brief.views.length) lines.push(`views: ${brief.views.map((v) => v.name).join(', ')}`)
 	if (brief.children.length)
-		lines.push('children:', ...brief.children.map((c) => `  ${c.handle}  ${c.type}  ${c.state}`))
+		lines.push('children:', ...brief.children.map((c) => `  ${c.handle}  ${c.type}  ${c.lifecycle}`))
 	return lines.join('\n')
 }
 

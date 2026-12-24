@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
+import { short } from '../../core/ids.ts'
 import type { Triage as TriageData } from '../../core/triage.ts'
-import { Empty, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
+import { Empty, EntryLink, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
 import { navigate, post, useApi, useKeys, useListNav } from '../data.ts'
 import type { Route } from '../route.ts'
 
@@ -63,7 +64,7 @@ export function Triage() {
 				? [
 						...data.needsInput.map((n) => ({
 							key: `n:${n.handle}:${n.key}`,
-							route: { view: 'channel', handle: n.handle, seq: n.seq } as Route,
+							route: { view: 'channel', handle: n.handle, entry: n.entry } as Route,
 						})),
 						...data.arbitrations.map((a) => ({
 							key: `a:${a.handle}`,
@@ -105,8 +106,9 @@ export function Triage() {
 					return (
 						<div key={key} className="card alert" data-selected={selected === key}>
 							<div className="entry-head">
-								<Link className="seq" to={{ view: 'channel', handle: n.handle, seq: n.seq }}>
-									{n.handle}#{n.seq}
+								<Link className="seq" to={{ view: 'channel', handle: n.handle, entry: n.entry }} title={n.entry}>
+									{n.handle}
+									{short(n.entry)}
 								</Link>
 								<span className="author">{n.author}</span>
 								<TypeChip type={n.type} />
@@ -156,7 +158,7 @@ export function Triage() {
 							<span className={`pill state-${a.state}`}>{a.state}</span>
 							{a.anchor ? (
 								<span className="muted">
-									anchored at <RefText text={a.anchor} />
+									anchored at <EntryLink handle={a.anchor.handle} id={a.anchor.entry} />
 								</span>
 							) : null}
 						</div>
@@ -190,7 +192,10 @@ export function Triage() {
 							</Link>
 							<span className="grow">{u.title}</span>
 							<TypeChip type={u.type} />
-							<span className="count">{u.count}</span>
+							<span className="count">
+								{u.count}
+								{u.more ? '+' : ''}
+							</span>
 						</div>
 					))}
 				</div>

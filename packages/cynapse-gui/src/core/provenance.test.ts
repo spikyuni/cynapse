@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { nth } from '../testing/nth.ts'
 import { createFixtureStore } from './fixture.ts'
+import type { Entry } from './model.ts'
 import { payloadIdRefs, provenance } from './provenance.ts'
 
+const places = (entries: Entry[] | undefined) => entries?.map((e) => [e.channel, e.id])
+
 describe('provenance', () => {
-	it('walks a decision to its anchor, arbitration transcript, and contributions', () => {
-		const trail = provenance(createFixtureStore(), 'truss-auth#5')
+	it('walks a decision to its anchor, arbitration transcript, and contributions', async () => {
+		const store = await createFixtureStore()
+		const trail = await provenance(store, await nth(store, 'truss-auth', 5))
 		expect(trail?.decision.type).toBe('truss.decision')
 		expect(trail?.anchor?.type).toBe('truss.arbitration-needed')
 		expect(trail?.arbitration?.handle).toBe('arb-auth-rotation')
@@ -13,51 +18,56 @@ describe('provenance', () => {
 			'truss.answer.agree',
 			'truss.answer.yield',
 		])
-		expect(trail?.contributions.map((e) => `${e.channel}#${e.seq}`)).toEqual(['truss-auth#1', 'truss-auth#2'])
+		expect(places(trail?.contributions)).toEqual([
+			['truss-auth', await nth(store, 'truss-auth', 1)],
+			['truss-auth', await nth(store, 'truss-auth', 2)],
+		])
 	})
 
-	it('follows contribution ids in the anchor payload and skips meta entries', () => {
-		const store = createFixtureStore()
-		const contribution = store.entry('truss-auth#3')
-		const anchor = store.append('truss-auth', {
+	it('follows contribution ids in the anchor payload', async () => {
+		const store = await createFixtureStore()
+		const contribution = await nth(store, 'truss-auth', 3)
+		const anchor = await store.append('truss-auth', {
 			author: 'impl-writer',
 			type: 'truss.arbitration-needed',
 			body: 'again',
-			data: { contributions: [contribution?.id] },
+			data: { contributions: [contribution] },
 		})
-		const decision = store.append('truss-auth', {
+		const decision = await store.append('truss-auth', {
 			author: 'spec-writer',
 			type: 'truss.decision',
 			body: 'd',
 			parent: anchor.id,
-			refs: ['arb-auth-rotation#4'],
 		})
-		const trail = provenance(store, `truss-auth#${decision.seq}`)
-		expect(trail?.contributions.map((e) => `${e.channel}#${e.seq}`)).toEqual(['truss-auth#3'])
-		expect(trail?.idRefs).toEqual({ [contribution?.id ?? '']: 'truss-auth#3' })
+		const trail = await provenance(store, decision.id)
+		expect(places(trail?.contributions)).toEqual([['truss-auth', contribution]])
+		expect(trail?.idRefs).toEqual({ [contribution]: 'truss-auth' })
 	})
 
-	it('gives a decision without arbitration just its replies', () => {
-		const trail = provenance(createFixtureStore(), 'm-login#3')
+	it('gives a decision without arbitration just its replies', async () => {
+		const store = await createFixtureStore()
+		const trail = await provenance(store, await nth(store, 'm-login', 3))
 		expect(trail?.arbitration).toBeUndefined()
-		expect(trail?.replies.map((e) => e.seq)).toEqual([4, 5])
+		expect(trail?.replies.map((e) => e.id)).toEqual([await nth(store, 'm-login', 4), await nth(store, 'm-login', 5)])
 	})
 
-	it('is undefined for an unknown entry', () => {
-		expect(provenance(createFixtureStore(), 'm-login#999')).toBeUndefined()
+	it('is undefined for an unknown entry', async () => {
+		expect(await provenance(await createFixtureStore(), 'memstore/999999')).toBeUndefined()
 	})
 })
 
 describe('payloadIdRefs', () => {
-	it('resolves entry ids anywhere in a payload to handle#seq', () => {
-		const store = createFixtureStore()
-		const target = store.entry('truss-auth#2')
-		const entry = store.append('coord', {
+	it('names the channel of each entry id in a payload or refs', async () => {
+		const store = await createFixtureStore()
+		const target = await nth(store, 'truss-auth', 2)
+		const other = await nth(store, 'truss-auth', 1)
+		const entry = await store.append('coord', {
 			author: 'operator',
 			type: 'coord.message',
 			body: 'see',
-			data: { from: target?.id, many: [target?.id, 'not-an-id'], level: 'patch' },
+			refs: [other, 'gh:spikyuni/cynapse#1'],
+			data: { from: target, many: [target, 'not-an-id', 'memstore/999999'], level: 'patch' },
 		})
-		expect(payloadIdRefs(store, [entry])).toEqual({ [target?.id ?? '']: 'truss-auth#2' })
+		expect(await payloadIdRefs(store, [entry])).toEqual({ [target]: 'truss-auth', [other]: 'truss-auth' })
 	})
 })

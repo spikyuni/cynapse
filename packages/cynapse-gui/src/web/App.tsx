@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Channel as ChannelData } from '../core/model.ts'
+import type { Channel as ChannelData, Entry, EntryPoint } from '../core/model.ts'
 import type { Triage as TriageData } from '../core/triage.ts'
-import { Link } from './components.tsx'
+import { Link, Loading } from './components.tsx'
 import { isTyping, navigate, useApi } from './data.ts'
 import { createKeymap } from './keys.ts'
-import { parseRoute, type Route } from './route.ts'
+import { parseRoute, type Route, routeHref } from './route.ts'
 import { Channel } from './views/Channel.tsx'
 import { Graph } from './views/Graph.tsx'
 import { Provenance } from './views/Provenance.tsx'
@@ -23,7 +23,6 @@ const HELP: [string, string][] = [
 	['u', 'up to the parent channel (anchor)'],
 	['v', 'raw / distilled (channel)'],
 	['t', 'threads (channel)'],
-	['m', 'show cynapse meta entries (channel)'],
 	['o', 'open child channel inline'],
 	['s', 'open child channel side by side'],
 	['x', 'close side-by-side'],
@@ -50,12 +49,23 @@ function useRoute(): Route {
 	return route
 }
 
+/** An entry id alone: look up its channel, and replace this URL with the entry there. */
+function FindEntry({ id }: { id: string }) {
+	const { data, error } = useApi<Entry>(`/api/entries/${id}`)
+	useEffect(() => {
+		if (!data) return
+		window.history.replaceState(null, '', routeHref({ view: 'channel', handle: data.channel, entry: data.id }))
+		window.dispatchEvent(new PopStateEvent('popstate'))
+	}, [data])
+	return <Loading error={error} />
+}
+
 export function App() {
 	const route = useRoute()
 	const [help, setHelp] = useState(false)
 	const { data: graphs } = useApi<ChannelData[]>('/api/channels?type=sdd.mission-graph')
 	const { data: triage } = useApi<TriageData>('/api/triage')
-	const { data: current } = useApi<{ anchor?: string }>(
+	const { data: current } = useApi<{ anchor?: EntryPoint }>(
 		route.view === 'channel' ? `/api/channels/${encodeURIComponent(route.handle)}` : undefined,
 	)
 	const graph = graphs?.[0]?.handle
@@ -76,7 +86,7 @@ export function App() {
 					setTimeout(() => document.getElementById('search-input')?.focus(), 0)
 				},
 				'?': () => setHelp((h) => !h),
-				u: () => current?.anchor && navigate(`/s/${current.anchor}`),
+				u: () => current?.anchor && navigate({ view: 'channel', ...current.anchor }),
 				Backspace: () => window.history.back(),
 			}
 			if (binding && act[binding]) {
@@ -117,11 +127,10 @@ export function App() {
 				{route.view === 'triage' ? <Triage /> : null}
 				{route.view === 'tree' ? <Tree /> : null}
 				{route.view === 'channel' ? (
-					<Channel key={`${route.handle}`} handle={route.handle} seq={route.seq} side={route.side} />
+					<Channel key={`${route.handle}`} handle={route.handle} entry={route.entry} side={route.side} />
 				) : null}
-				{route.view === 'provenance' ? (
-					<Provenance key={`${route.handle}#${route.seq}`} handle={route.handle} seq={route.seq} />
-				) : null}
+				{route.view === 'provenance' ? <Provenance key={route.entry} entry={route.entry} /> : null}
+				{route.view === 'entry' ? <FindEntry key={route.entry} id={route.entry} /> : null}
 				{route.view === 'graph' ? <Graph handle={route.handle} at={route.at} /> : null}
 				{route.view === 'search' ? (
 					<Search key={`${route.types}|${route.tags}`} types={route.types} tags={route.tags} />

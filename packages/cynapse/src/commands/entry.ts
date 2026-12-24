@@ -1,22 +1,21 @@
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import { renderRef } from '../refs.js'
 import type { AppendInput, EntryQuery } from '../store/types.js'
 import { actor, collect, parseInteger, parseJson, readBodyFile, withStore } from './context.js'
 import { entryDetail, entryLine } from './render.js'
-import { waitForReply } from './wait.js'
 
 export function registerEntry(program: Command): void {
 	const entry = program.command('entry').description('append and read entries')
 
 	appendOptions(
-		entry.command('append <channel>').description('append an entry; re-appending the same --id is a no-op'),
+		entry.command('append <channel>').description('append an entry; sending the same --key again is a no-op'),
 	).action(async (ref: string, opts, command: Command) => {
 		const input = appendInput(opts, command)
-		await withStore(command, (store) => {
-			const appended = store.append(ref, input)
-			output(appended, () => `appended ${appended.channel}#${appended.seq}  ${appended.id}`)
+		await withStore(command, async (store) => {
+			const appended = await store.append(ref, input)
+			output(appended, () => `appended ${appended.id} to ${appended.channel}`)
 		})
 	})
 
@@ -24,23 +23,25 @@ export function registerEntry(program: Command): void {
 		entry
 			.command('send <name>')
 			.description(
-				"append to a participant's address channel, resolving the exact name among live participants; never creates one",
+				"append to a participant's address channel, resolving the exact name among active participants; never creates one",
 			),
 	).action(async (name: string, opts, command: Command) => {
 		const input = appendInput(opts, command)
-		await withStore(command, (store) => {
-			const { participant, channel } = store.resolveAddress(name)
+		await withStore(command, async (store) => {
+			const { participant, channel } = await store.resolveAddress(name)
 			if (!channel) {
-				throw new CynapseError(`participant ${participant.id} was never registered, so it has no address channel`)
+				throw new CynapseError(`participant ${participant.id} was never registered, so it has no address channel`, {
+					code: 'invalid_input',
+				})
 			}
-			const sent = store.append(channel.id, input)
-			output(sent, () => `sent ${sent.channel}#${sent.seq}  ${sent.id}`)
+			const sent = await store.append(channel.id, input)
+			output(sent, () => `sent ${sent.id} to ${sent.channel}`)
 		})
 	})
 
 	entry
 		.command('list <channel>')
-		.description('list entries in seq order')
+		.description('list entries in the order they were recorded')
 		.option('--unread', 'only entries after your cursor that you did not write (needs --as)')
 		.option('--meta-only', 'headers only: no body, no data')
 		.option('--from-summary', 'start at the latest cynapse.summary entry')
@@ -52,8 +53,8 @@ export function registerEntry(program: Command): void {
 		.option('--exclude-author <participant>', 'exclude entries by this author (repeatable)', collect)
 		.option('--view <name>', 'apply a saved view, such as distilled')
 		.option('--root <entry>', 'only this thread')
-		.option('--after <seq>', 'only entries after this seq')
-		.option('--include-deleted', 'include tombstones, the entries deleted since they were written')
+		.option('--after <entry>', 'only entries recorded after this one')
+		.option('--include-deleted', 'include retracted and erased entries')
 		.option('--limit <n>', 'at most this many entries')
 		.action(async (ref: string, opts, command: Command) => {
 			const query: EntryQuery = {
@@ -69,11 +70,11 @@ export function registerEntry(program: Command): void {
 				fromSummary: Boolean(opts.fromSummary),
 				includeDeleted: Boolean(opts.includeDeleted),
 				...(opts.unread ? { unreadFor: actor(command) } : {}),
-				...(opts.after ? { afterSeq: parseInteger(opts.after, '--after') } : {}),
+				...(opts.after ? { after: opts.after } : {}),
 				...(opts.limit ? { limit: parseInteger(opts.limit, '--limit') } : {}),
 			}
-			await withStore(command, (store) => {
-				const entries = store.entries(ref, query)
+			await withStore(command, async (store) => {
+				const entries = await store.entries(ref, query)
 				if (!entries.length) return printEmpty(opts.unread ? 'unread entries' : 'entries')
 				output({ count: entries.length, items: entries }, () => entries.map(entryLine).join('\n'))
 			})
@@ -81,26 +82,48 @@ export function registerEntry(program: Command): void {
 
 	entry
 		.command('show <entry>')
-		.description('show one entry (id or handle#seq) with its refs rendered as links')
-		.action(async (ref: string, _opts, command: Command) => {
-			await withStore(command, (store) => {
-				const found = store.entry(ref)
-				if (!found) throw new CynapseError(`no entry found for "${ref}"`, { code: 'not_found' })
+		.description('show one entry with its refs rendered as links')
+		.action(async (id: string, _opts, command: Command) => {
+			await withStore(command, async (store) => {
+				const found = await store.entry(id)
+				if (!found) throw new CynapseError(`no entry found for "${id}"`, { code: 'not_found' })
 				output({ ...found, links: found.refs.map(renderRef) }, () => entryDetail(found))
 			})
 		})
 
 	entry
 		.command('delete <entry>')
-		.description(
-			"erase an entry's content, leaving a tombstone that keeps its seq and thread; deleting it again is a no-op (needs --as)",
-		)
-		.action(async (ref: string, _opts, command: Command) => {
+		.alias('retract')
+		.description('retract an entry: its words are hidden, its place stays, and `entry restore` undoes it (needs --as)')
+		.option('--erase', 'remove the content for good, such as a pasted secret; it cannot be undone')
+		.action(async (id: string, opts, command: Command) => {
 			const author = actor(command)
-			await withStore(command, (store) => {
-				const logged = store.deleteEntry(ref, author)
-				const seq = (logged.data?.seq as number | undefined) ?? 0
-				output(logged, () => `deleted ${logged.channel}#${seq}  logged ${logged.channel}#${logged.seq}`)
+			await withStore(command, async (store) => {
+				if (!opts.erase) {
+					const retracted = await store.retractEntry(id, author)
+					return output(retracted, () => `retracted ${retracted.id} in ${retracted.channel}`)
+				}
+				const erased = await store.eraseEntry(id, author)
+				output(erased, () =>
+					[
+						`erased ${erased.entry.id} in ${erased.entry.channel}`,
+						...erased.left.map((l) => `still holds content: ${l.id}  ${l.role ?? ''} ${l.field ?? ''}`.trimEnd()),
+						...(erased.moreLeft ? ['more still holds content'] : []),
+						...erased.copies.map((c) => `a copy may still hold it: ${c.place}  ${c.at}`),
+						...(erased.copiedFromAnother ? ['the store this one was copied from may still hold it'] : []),
+					].join('\n'),
+				)
+			})
+		})
+
+	entry
+		.command('restore <entry>')
+		.description('undo a retraction (needs --as)')
+		.action(async (id: string, _opts, command: Command) => {
+			const author = actor(command)
+			await withStore(command, async (store) => {
+				const restored = await store.restoreEntry(id, author)
+				output(restored, () => `restored ${restored.id} in ${restored.channel}`)
 			})
 		})
 
@@ -108,14 +131,14 @@ export function registerEntry(program: Command): void {
 		.command('wait <entry>')
 		.description("wait for the first reply in the entry's thread from someone other than you (needs --as)")
 		.requiredOption('--timeout <seconds>', 'give up after this many seconds, exiting 3')
-		.action(async (ref: string, opts, command: Command) => {
+		.action(async (id: string, opts, command: Command) => {
 			const waiter = actor(command)
 			const seconds = Number(opts.timeout)
 			if (!Number.isFinite(seconds) || seconds < 0) {
 				throw new CynapseError('--timeout must be a number of seconds', { exitCode: EXIT_USAGE })
 			}
 			await withStore(command, async (store) => {
-				const reply = await waitForReply(store, ref, waiter, { timeoutMs: seconds * 1000 })
+				const reply = await store.wait(id, { as: waiter, timeoutMs: seconds * 1000 })
 				output(reply, () => entryDetail(reply))
 			})
 		})
@@ -129,15 +152,18 @@ function appendOptions(command: Command): Command {
 		.option('--body-file <path>', 'read the body from a file, or - for stdin')
 		.option('--data <json>', 'typed payload as a JSON object')
 		.option('--tag <tag>', 'namespaced tag (repeatable)', collect)
-		.option('--ref <ref>', 'reference shorthand such as gh:org/repo#12 or handle#seq (repeatable)', collect)
-		.option('--parent <entry>', 'the entry this replies to (id or handle#seq)')
-		.option('--id <uuid>', 'the entry id (UUIDv7); minted when absent')
+		.option('--ref <ref>', 'reference shorthand such as gh:org/repo#12 (repeatable)', collect)
+		.option('--parent <entry>', 'the entry this replies to, in any channel')
+		.option('--awaits <participant>', 'wait for an answer from this participant (repeatable)', collect)
+		.option('--mention <participant>', 'name a participant, who then follows the thread (repeatable)', collect)
+		.option('--key <key>', 'a key for this write, so sending it again writes nothing')
+		.addOption(new Option('--id <key>').hideHelp())
 }
 
 function appendInput(opts: Record<string, string | string[] | undefined>, command: Command): AppendInput {
 	const author = actor(command)
 	return {
-		id: opts.id as string | undefined,
+		key: (opts.key ?? opts.id) as string | undefined,
 		author,
 		type: opts.type as string,
 		body: opts.bodyFile ? readBodyFile(opts.bodyFile as string) : (opts.body as string | undefined),
@@ -145,5 +171,7 @@ function appendInput(opts: Record<string, string | string[] | undefined>, comman
 		tags: opts.tag as string[] | undefined,
 		refs: opts.ref as string[] | undefined,
 		parent: opts.parent as string | undefined,
+		awaits: opts.awaits as string[] | undefined,
+		mentions: opts.mention as string[] | undefined,
 	}
 }

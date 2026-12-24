@@ -1,4 +1,5 @@
 // The Council's few write actions, written as ordinary entries and state changes.
+import { short } from './ids.ts'
 import { COUNCIL, type Entry, type Store } from './model.ts'
 
 export class ActionError extends Error {
@@ -11,27 +12,30 @@ export class ActionError extends Error {
 	}
 }
 
-type Ruling = { seq: number; type: string; author: string; body: string }
+type Ruling = { id: string; type: string; author: string; body: string }
 
 const isRuling = (e: Entry) => /\.(ratify|override)$/.test(e.type)
 
-/** Each ruled decision in a channel, by the decision's `seq`, with the ruling that settled it. */
-export function rulings(store: Store, ref: string): Record<number, Ruling> {
-	const out: Record<number, Ruling> = {}
-	for (const e of store.entries(ref)) {
-		if (isRuling(e) && e.parentSeq !== undefined && !(e.parentSeq in out)) {
-			out[e.parentSeq] = { seq: e.seq, type: e.type, author: e.author, body: e.body }
+/** Each ruled decision in a channel, by the decision's id, with the ruling that settled it. */
+export async function rulings(store: Store, ref: string): Promise<Record<string, Ruling>> {
+	const out: Record<string, Ruling> = {}
+	for (const e of await store.entries(ref)) {
+		if (isRuling(e) && e.parent !== undefined && !(e.parent in out)) {
+			out[e.parent] = { id: e.id, type: e.type, author: e.author, body: e.body }
 		}
 	}
 	return out
 }
 
-export function answer(store: Store, input: { channel: string; key: string; body: string; choice?: string }): Entry {
-	const record = store
-		.states({ channel: input.channel, kind: 'needs-input', status: 'open', subject: COUNCIL })
-		.find((r) => r.key === input.key)
+export async function answer(
+	store: Store,
+	input: { channel: string; key: string; body: string; choice?: string },
+): Promise<Entry> {
+	const record = (
+		await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: COUNCIL })
+	).find((r) => r.key === input.key)
 	if (!record) throw new ActionError(`no open needs-input '${input.key}' for the Council in ${input.channel}`)
-	const entry = store.append(input.channel, {
+	const entry = await store.append(input.channel, {
 		author: COUNCIL,
 		type: 'council.answer',
 		body: input.body,
@@ -40,13 +44,13 @@ export function answer(store: Store, input: { channel: string; key: string; body
 			data: { choice: input.choice, question: (record.value as { question?: unknown } | undefined)?.question },
 		}),
 	})
-	store.setState(
+	await store.setState(
 		input.channel,
 		{
 			key: record.key,
-			kind: record.kind,
+			type: record.type,
 			status: 'resolved',
-			subject: COUNCIL,
+			participant: COUNCIL,
 			entryId: record.entryId,
 			value: record.value,
 		},
@@ -55,25 +59,27 @@ export function answer(store: Store, input: { channel: string; key: string; body
 	return entry
 }
 
-export function ruleOnDecision(
+export async function ruleOnDecision(
 	store: Store,
+	/** `ref` is the decision's id. */
 	input: { ref: string; ruling: 'ratify' | 'override'; body?: string },
-): Entry {
-	const decision = store.entry(input.ref)
-	if (!decision?.type.endsWith('.decision')) throw new ActionError(`${input.ref} is not a decision`)
+): Promise<Entry> {
+	const decision = await store.entry(input.ref)
+	if (!decision?.type.endsWith('.decision')) throw new ActionError(`${short(input.ref)} is not a decision`)
+	if (decision.deleted) throw new ActionError(`${short(input.ref)} was deleted, so it cannot be ruled on`)
 	const note = input.body?.trim()
 	if (input.ruling === 'override' && !note) throw new ActionError('an override needs the Council outcome')
 	const namespace = decision.type.slice(0, -'.decision'.length)
-	// The check and the write are one store transaction, so of two rulings racing on the
+	// The check and the write are one step in the store, so of two rulings racing on the
 	// same decision only one lands.
-	const result = store.appendUnless(
+	const result = await store.appendUnless(
 		decision.channelId,
 		{ author: COUNCIL, type: `${namespace}.${input.ruling}`, body: note || 'Ratified.', parent: decision.id },
 		{ parent: decision.id, types: [`${namespace}.ratify`, `${namespace}.override`] },
 	)
 	if (!result.appended) {
 		const verb = result.existing.type.endsWith('.ratify') ? 'ratified' : 'overridden'
-		throw new ActionError(`${input.ref} was already ${verb} in #${result.existing.seq}`, 'already_ruled')
+		throw new ActionError(`${short(input.ref)} was already ${verb} in ${short(result.existing.id)}`, 'already_ruled')
 	}
 	return result.entry
 }

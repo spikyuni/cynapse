@@ -1,7 +1,7 @@
 {
 	"name": "cynapse",
 	"version": "0.1.0",
-	"description": "A persisted communication network for agents — channels of immutable entries",
+	"description": "A persisted communication network for agents — channels of immutable entries, kept in DNA",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/spikyuni/cynapse.git"
@@ -27,10 +27,6 @@
 		"./refs": {
 			"import": "./dist/refs.js",
 			"types": "./dist/refs.d.ts"
-		},
-		"./sqlite-warning": {
-			"import": "./dist/sqlite-warning.js",
-			"types": "./dist/sqlite-warning.d.ts"
 		}
 	},
 	"bin": {
@@ -46,6 +42,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@cyberuni/dna": "github:cyberuni/dna#6776a5a573364266f8d53a30afde99b4680373aa&path:/packages/dna",
 		"commander": "^15.0.0"
 	},
 	"devDependencies": {

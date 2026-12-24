@@ -21,10 +21,8 @@ export default defineConfig([
 		// must share one copy rather than get a private inlined duplicate.
 		...shared,
 		// `refs` is its own entry so a browser bundle can render references without
-		// pulling in node:sqlite through the index.
-		// `sqlite-warning` is one too, so an entry point can install the filter before
-		// anything it imports loads node:sqlite.
-		entry: { index: 'src/index.ts', refs: 'src/refs.ts', 'sqlite-warning': 'src/sqlite-warning.ts' },
+		// pulling in the store through the index.
+		entry: { index: 'src/index.ts', refs: 'src/refs.ts' },
 		dts: true,
 	},
 	{

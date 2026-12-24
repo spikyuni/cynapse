@@ -25,7 +25,7 @@ export async function withStore<T>(command: Command, fn: (store: Store) => T | P
 	try {
 		return await fn(store)
 	} finally {
-		store.close()
+		await store.close()
 	}
 }
 

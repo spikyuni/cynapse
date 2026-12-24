@@ -1,10 +1,10 @@
 /**
- * The store contract. Everything above this line — the CLI, the seed, Cortex — talks to a
- * `Store`; the engine behind it (SQLite today, a hub later) is replaceable.
+ * The store contract. Everything above this line (the CLI, the seed, the viewer) talks to a
+ * `Store`, which keeps what was said in DNA (ADR-0015).
  *
- * Every channel parameter named `ref` accepts a channel's UUID, its current handle, or any
- * handle it used to have. Every entry parameter accepts an entry UUID or the short form
- * `handle#seq`.
+ * Every channel parameter named `ref` accepts a channel's id, its current handle, or any
+ * handle it used to have. Every entry parameter accepts an entry id. Ids are minted by DNA,
+ * such as `7f3k9m2q/1042`, and entries are ordered by when they were recorded.
  */
 
 import type { SubjectId } from '../channel-key.js'
@@ -17,46 +17,44 @@ export type ParticipantKind = 'agent' | 'human' | 'service'
  * Whether a participant is addressable. The runtime that registered it asserts this;
  * cynapse never measures it (ADR-0013, need 8).
  */
-export type ParticipantStatus = 'live' | 'retired'
+export type ParticipantStatus = 'active' | 'retired'
 
 /** Anything that reads or writes: an agent, a person, a service. */
 export interface Participant {
+	/** A registered participant's is minted by DNA; an unregistered one's is the name it was given. */
 	id: string
 	kind: ParticipantKind
-	/** A display name; not unique. `resolveAddress` matches it among live participants. */
+	/** A display name; not unique. `resolveAddress` matches it among active participants. */
 	name: string
 	status: ParticipantStatus
-	/**
-	 * The registration key, namespaced by the registering unit (`cyberlegion:role/reviewer`);
-	 * the id is UUIDv5 of it. Absent on a participant from before the registry.
-	 */
+	/** The registration key, namespaced by the registrar (`cyberlegion:role/reviewer`). */
 	key?: string
-	/** The id of the `service` participant that registered this one; itself, for a unit. */
+	/** The id of the `service` participant that registered this one; itself, for a registrar. */
 	registeredBy?: string
 }
 
-/** What `addParticipant` takes: a bare participant, live and unregistered. */
+/** What `addParticipant` takes: a bare participant, active and unregistered. */
 export type NewParticipant = Pick<Participant, 'id' | 'kind' | 'name'>
 
 export interface RegisterParticipantInput {
-	/** Namespaced by the registering unit: `<unit>:<rest>`, such as `cyberlegion:role/reviewer`. */
+	/** Namespaced by the registrar: `<registrar>:<rest>`, such as `cyberlegion:role/reviewer`. */
 	key: string
 	kind: ParticipantKind
 	name: string
 	/**
-	 * The id of the registering unit, a `service` participant. Omit it for a unit registering
+	 * The id of the registrar, a `service` participant. Omit it for a registrar registering
 	 * itself, which must then be a `service`.
 	 */
 	registeredBy?: string
 }
 
-/** A participant and its address channel, the channel keyed by its id (ADR-0012). */
+/** A participant and its address channel, keyed by its id (ADR-0012). */
 export interface RegisteredParticipant {
 	participant: Participant
 	channel: Channel
 }
 
-/** What `resolveAddress` returns. A participant from before the registry has no address channel. */
+/** What `resolveAddress` returns. An unregistered participant has no address channel. */
 export interface ResolvedAddress {
 	participant: Participant
 	channel?: Channel
@@ -69,7 +67,7 @@ export interface ResolveAddressOptions {
 
 export interface ParticipantQuery {
 	status?: ParticipantStatus
-	/** Only participants this unit registered. */
+	/** Only participants this registrar registered. */
 	registeredBy?: string
 }
 
@@ -78,7 +76,7 @@ export interface ChannelTraits {
 	retention?: string
 	/**
 	 * Advice to the runtime: whether an entry landing here deserves waking a member.
-	 * cynapse never wakes anyone (ADR-0013); a runtime polling `changes` decides.
+	 * cynapse never wakes anyone (ADR-0013).
 	 */
 	wake: boolean
 	defaultView?: string
@@ -87,20 +85,21 @@ export interface ChannelTraits {
 export interface Member {
 	participant: string
 	role: string
-	/** The last seq this member has read; 0 when they have read nothing. */
-	cursor: number
+	/** The last entry this member has read; absent when they have read nothing. */
+	cursor?: string
 }
 
-/** The anchor entry in the parent channel that a child channel branches from. */
+/** The entry in another channel that a child channel branches from. */
 export interface Anchor {
 	channelId: string
 	entryId: string
-	seq: number
 }
 
 export interface ChannelStats {
+	/** Entries that were not retracted. */
 	entries: number
-	lastSeq: number
+	/** The newest entry's id. */
+	last?: string
 	lastAt?: string
 	/** Present only when the channel was read on behalf of a participant. */
 	unread?: number
@@ -109,8 +108,7 @@ export interface ChannelStats {
 /**
  * What a channel is keyed by (ADR-0012). An address channel is keyed by something that can
  * receive messages, such as a participant, repository, project or folder, and has an owner.
- * A work channel is about a unit of work, such as an issue, PR, task or mission, and has
- * members but no owner.
+ * A work channel is about a unit of work, and has members but no owner.
  */
 export type ChannelKind = 'address' | 'work'
 
@@ -120,10 +118,7 @@ export interface Channel {
 	kind: ChannelKind
 	/** The participant who triages an address channel; absent on a work channel. */
 	owner?: string
-	/**
-	 * The subject keys the channel resolves from: the one its id was derived from first,
-	 * then any added when the subject moved. Empty for a channel not keyed by a subject.
-	 */
+	/** The subject keys the channel resolves from, the first one first. */
 	subjects: SubjectId[]
 	/** Handles this channel used to have; they still resolve. */
 	aliases: string[]
@@ -131,15 +126,15 @@ export interface Channel {
 	type: string
 	title: string
 	purpose?: string
-	parent?: Anchor
+	anchor?: Anchor
 	members: Member[]
 	/** Reference shorthands, such as `gh:spikyuni/cynapse#12`. */
-	context: string[]
+	refs: string[]
 	traits: ChannelTraits
-	/** The lifecycle state, such as `active`, `paused` or `reconciled`. */
-	state: string
-	/** Seqs of the pinned entries. */
-	pinned: number[]
+	/** Such as `active`, `paused`, `reconciled` or `deleted`. */
+	lifecycle: string
+	/** Ids of the pinned entries. */
+	pinned: string[]
 	/** Names of the conventions that apply, plugin-prefixed. */
 	conventions: string[]
 	stats: ChannelStats
@@ -147,35 +142,34 @@ export interface Channel {
 }
 
 export interface Entry {
-	/** UUIDv7 minted by the writer; also the idempotency key. */
 	id: string
 	channelId: string
-	/** The channel's current handle, so `${channel}#${seq}` is the entry's short reference. */
+	/** The channel's current handle. */
 	channel: string
-	/** Arrival order within the channel, assigned by the channel's order owner. */
-	seq: number
 	author: string
 	type: string
-	/** The current set: tags given at write time, adjusted by later `cynapse.label` entries. */
+	/** The current tags. */
 	tags: string[]
+	/** The entry this one replies to, in any channel. */
 	parent?: string
-	parentSeq?: number
+	/** The first entry of the thread. */
 	root?: string
-	rootSeq?: number
 	refs: string[]
-	/** Markdown; empty when the entry has none or when read metadata-only. */
+	/** Markdown; empty when the entry has none, when it was retracted, or when read metadata-only. */
 	body: string
-	/** The typed payload; its shape is decided by `type`. Absent when read metadata-only. */
+	/** The typed payload; its shape is decided by `type`. */
 	data?: Record<string, unknown>
-	/** When the writer minted it, from the UUIDv7. */
+	/** The participants this entry waits for an answer from. */
+	awaits?: string[]
+	/** The participants this entry names. They follow its thread. */
+	mentions?: string[]
+	/** When DNA recorded it. */
 	createdAt: string
-	/** When it arrived in the channel. */
-	recordedAt: string
 	/**
-	 * Present on a tombstone: the entry was deleted, its body, data, refs and tags erased, and
-	 * its place kept so `seq`, `parent` and `root` still resolve (ADR-0014).
+	 * Present when the entry was retracted or erased: its words are hidden, and its place,
+	 * author and replies stay. A retraction can be undone; `erased` cannot (ADR-0015).
 	 */
-	deleted?: { at: string; by: string }
+	deleted?: { at?: string; by?: string; erased?: boolean }
 }
 
 export type StateStatus = 'open' | 'resolved'
@@ -185,14 +179,12 @@ export interface StateRecord {
 	channelId: string
 	/** Unique within the channel. */
 	key: string
-	kind: string
+	type: string
 	status: StateStatus
 	/** The participant the record is waiting on or held by. */
-	subject?: string
+	participant?: string
 	entryId?: string
 	value?: unknown
-	/** The entry that logged the latest transition. */
-	seq: number
 	updatedAt: string
 }
 
@@ -221,13 +213,13 @@ export interface CreateChannelInput {
 	title: string
 	author: string
 	purpose?: string
-	/** Branch from this entry; the channel id becomes UUIDv5 of the anchor's id. */
+	/** Branch from this entry. Creating it again returns the same channel. */
 	anchor?: string
-	/** A natural key, such as a DM's participants; the channel id becomes UUIDv5 of it. */
+	/** A natural key, such as a DM's participants. Creating it again returns the same channel. */
 	key?: string
 	/**
-	 * The subject the channel is about. The id becomes `channelIdOf(subject)`, and creating
-	 * it again, from this key or an alias, returns the existing channel whatever its type.
+	 * The subject the channel is about. Creating it again, from this key or an alias, returns
+	 * the existing channel whatever its type.
 	 */
 	subject?: SubjectId
 	/** Defaults to `work`. An address channel needs a `subject` and an `owner`. */
@@ -236,12 +228,10 @@ export interface CreateChannelInput {
 	owner?: string
 	traits?: Partial<ChannelTraits>
 	conventions?: string[]
-	/** Initial lifecycle state; defaults to `active`. */
-	state?: string
-	/** Members to add in the creating transaction, each logged as `cynapse.member.joined`. */
+	/** Defaults to `active`. */
+	lifecycle?: string
 	members?: NewMember[]
-	/** Context refs to add in the creating transaction, each logged as `cynapse.context.added`. */
-	context?: string[]
+	refs?: string[]
 }
 
 /** A member `createChannel` adds; the role defaults to `member`. */
@@ -251,23 +241,24 @@ export interface NewMember {
 }
 
 export interface AppendInput {
-	/** Supply to make the write idempotent; minted when absent. */
-	id?: string
+	/** Supply to make the write safe to send again; it names this one write. */
+	key?: string
 	author: string
 	type: string
 	tags?: string[]
-	/** The entry this one replies to, in the same channel. */
+	/** The entry this one replies to, in any channel. */
 	parent?: string
 	refs?: string[]
 	body?: string
 	data?: Record<string, unknown>
+	/** The participants this entry waits for an answer from. */
+	awaits?: string[]
+	/** The participants this entry names, so it counts as unread for them. No name is read out of the body. */
+	mentions?: string[]
 }
 
-/**
- * Which of a channel's entries an `appendUnless` looks for. The filter fields mean what
- * they mean in a view; the fields are ANDed.
- */
-export interface EntryMatch extends ViewFilter {
+/** Which entries an `appendUnless` looks for in the channel. The fields are ANDed. */
+export interface EntryMatch extends Pick<ViewFilter, 'types' | 'authors'> {
 	/** Only direct replies to this entry. */
 	parent?: string
 }
@@ -276,7 +267,8 @@ export interface EntryMatch extends ViewFilter {
 export type ConditionalAppend = { appended: true; entry: Entry } | { appended: false; existing: Entry }
 
 export interface EntryQuery extends ViewFilter {
-	afterSeq?: number
+	/** Only entries recorded after this one. */
+	after?: string
 	limit?: number
 	/** A view name; its filter is combined with the other options. */
 	view?: string
@@ -286,9 +278,9 @@ export interface EntryQuery extends ViewFilter {
 	fromSummary?: boolean
 	/** Headers only: no body, no data. */
 	metaOnly?: boolean
-	/** Only entries in this thread (the root and every reply under it). */
+	/** Only entries in this thread (the first entry and every reply under it). */
 	root?: string
-	/** Include tombstones, the entries deleted since they were written; hidden by default. */
+	/** Include retracted and erased entries, hidden by default. */
 	includeDeleted?: boolean
 }
 
@@ -300,16 +292,16 @@ export interface SearchQuery extends ViewFilter {
 
 export interface StateQuery {
 	channel?: string
-	kind?: string
+	type?: string
 	status?: StateStatus
-	subject?: string
+	participant?: string
 }
 
 export interface SetStateInput {
 	key: string
-	kind: string
+	type: string
 	status: StateStatus
-	subject?: string
+	participant?: string
 	entryId?: string
 	value?: unknown
 }
@@ -322,10 +314,10 @@ export type RegisterAddressInput = Omit<CreateChannelInput, 'anchor' | 'key' | '
 export interface ListChannelsQuery {
 	kind?: ChannelKind
 	type?: string
-	/** Channels anchored in this channel. */
-	parent?: string
-	state?: string
-	/** Include channels in the `deleted` lifecycle, hidden by default unless `state` asks for them. */
+	/** Only channels that branch from an entry of this channel. */
+	anchoredIn?: string
+	lifecycle?: string
+	/** Include channels in the `deleted` lifecycle, hidden by default unless `lifecycle` asks for them. */
 	includeDeleted?: boolean
 }
 
@@ -337,132 +329,159 @@ export interface ChannelTree {
 /** The agent's briefing: everything needed to start work on a channel, in one call. */
 export interface Briefing {
 	channel: Channel
-	/** Open state records: pending answers, needs-input, leases. */
+	/** Open state records. */
 	states: StateRecord[]
 	pinned: Entry[]
 	views: View[]
-	children: Pick<Channel, 'id' | 'handle' | 'type' | 'title' | 'state'>[]
+	children: Pick<Channel, 'id' | 'handle' | 'type' | 'title' | 'lifecycle'>[]
 }
 
 export interface UnreadCount {
 	channelId: string
 	handle: string
 	count: number
+	/** There are more than `count`: counting stopped. */
+	more?: boolean
 }
 
-/** A channel whose `lastSeq` moved after a change token. */
 export interface ChannelChange {
 	channelId: string
 	handle: string
-	lastSeq: number
+	/** The newest entry's id. */
+	last?: string
 }
 
 /**
- * What `changes` returns: a new token to pass next time, and the channels that moved.
- *
- * The token is opaque and local to one store. It says only that something changed; it is
- * not an order of entries (ADR-0003), so callers never compare, sort or merge tokens.
+ * What `changes` returns: a new token to pass next time, and the channels that changed.
+ * The token is opaque and local to one store.
  */
 export interface Changes {
 	token: string
 	channels: ChannelChange[]
 }
 
+export interface EraseResult {
+	entry: Entry
+	/** What is attached and still holds content, as DNA names it. */
+	left: { id: string; role: string | null; field: string | null }[]
+	/** There may be more than `left` names. */
+	moreLeft: boolean
+	/** Copies of the store that may still hold the content. */
+	copies: { record: string; place: string; at: string }[]
+	/** This store is a copy, and the one it was made from may still hold the content. */
+	copiedFromAnother: boolean
+}
+
+export interface DeletedChannel {
+	channel: Channel
+	/** How many entries were erased; 0 unless `erase` was asked. */
+	erased: number
+	/** What an erase could not reach, over all entries. */
+	left: EraseResult['left']
+	copies: EraseResult['copies']
+}
+
+export interface WaitOptions {
+	/** Who waits; their own entries do not end the wait. */
+	as: string
+	timeoutMs: number
+}
+
 export interface Store {
-	close(): void
+	close(): Promise<void>
 
 	// participants
 	/**
-	 * Inserts or updates a bare participant by id, outside the registry, and logs the change as
-	 * `cynapse.participant.added` or `.updated` in the `cynapse.participants` channel.
+	 * Inserts or updates a bare participant by id, outside the registry.
 	 *
 	 * @deprecated Use `registerParticipant`, which gives the participant a key and an address channel.
 	 */
-	addParticipant(participant: NewParticipant): Participant
+	addParticipant(participant: NewParticipant): Promise<Participant>
 	/** Ordered by id. */
-	participants(query?: ParticipantQuery): Participant[]
+	participants(query?: ParticipantQuery): Promise<Participant[]>
 	/**
-	 * Creates or revives the participant `UUIDv5(key)` and its address channel, and logs
-	 * `cynapse.participant.registered` there, in one transaction. Registering a live key again
-	 * is a no-op; the same key with a different kind fails with `id_conflict`.
+	 * Creates or revives the participant of this key and its address channel. Registering an
+	 * active key again is a no-op; the same key with a different kind fails with `id_conflict`.
 	 */
-	registerParticipant(input: RegisterParticipantInput): RegisteredParticipant
-	/** Marks the participant retired and logs `cynapse.participant.retired`. It is never deleted. */
-	retireParticipant(id: string, author: string): Participant
+	registerParticipant(input: RegisterParticipantInput): Promise<RegisteredParticipant>
+	/** Marks the participant retired. It is never deleted. */
+	retireParticipant(id: string, author: string): Promise<Participant>
 	/** Renames the participant and its address handle; the old handle stays as an alias. */
-	renameParticipant(id: string, name: string, author: string): Participant
+	renameParticipant(id: string, name: string, author: string): Promise<Participant>
 	/**
-	 * The one live participant whose name, or address channel's handle or alias, is exactly
-	 * `name`. More than one fails with `ambiguous_address`, listing the candidates in
+	 * The one active participant whose id, name, or address channel's handle or alias is
+	 * exactly `name`. More than one fails with `ambiguous_address`, listing the candidates in
 	 * `details.candidates`; none fails with `unknown_address`.
 	 */
-	resolveAddress(name: string, options?: ResolveAddressOptions): ResolvedAddress
+	resolveAddress(name: string, options?: ResolveAddressOptions): Promise<ResolvedAddress>
 
 	// channels
-	createChannel(input: CreateChannelInput): Channel
+	createChannel(input: CreateChannelInput): Promise<Channel>
 	/** Registers an address channel keyed by a `cynapse` subject it mints, so each call makes a new one. */
-	registerAddress(input: RegisterAddressInput): Channel
-	getChannel(ref: string, options?: { as?: string }): Channel | undefined
+	registerAddress(input: RegisterAddressInput): Promise<Channel>
+	getChannel(ref: string, options?: { as?: string }): Promise<Channel | undefined>
 	/** The channel keyed by this subject, by its first key or an alias. */
-	getChannelBySubject(subject: SubjectId): Channel | undefined
+	getChannelBySubject(subject: SubjectId): Promise<Channel | undefined>
 	/** Adds an alias key, as when the subject moved and its store gave it a new native ID. */
-	addSubject(ref: string, subject: SubjectId, author: string): Channel
+	addSubject(ref: string, subject: SubjectId, author: string): Promise<Channel>
 	/** Changes an address channel's owner. */
-	setOwner(ref: string, owner: string, author: string): Entry
-	listChannels(query?: ListChannelsQuery): Channel[]
-	children(ref: string): Channel[]
-	tree(ref?: string): ChannelTree[]
-	brief(ref: string, options?: { as?: string }): Briefing
-	renameChannel(ref: string, handle: string, author: string): Channel
-	addMember(ref: string, participant: string, role: string, author: string): Entry
-	addContext(ref: string, contextRef: string, author: string): Entry
-	pin(entryRef: string, author: string): Entry
+	setOwner(ref: string, owner: string, author: string): Promise<Channel>
+	listChannels(query?: ListChannelsQuery): Promise<Channel[]>
+	children(ref: string): Promise<Channel[]>
+	tree(ref?: string): Promise<ChannelTree[]>
+	brief(ref: string, options?: { as?: string }): Promise<Briefing>
+	renameChannel(ref: string, handle: string, author: string): Promise<Channel>
+	addMember(ref: string, participant: string, role: string, author: string): Promise<Member>
+	addRef(ref: string, contextRef: string, author: string): Promise<Channel>
+	pin(entryId: string, author: string): Promise<Entry>
 	/** Moves the channel to a lifecycle state; `deleted` is reserved for `deleteChannel`. */
-	setLifecycle(ref: string, state: string, author: string): Entry
+	setLifecycle(ref: string, lifecycle: string, author: string): Promise<Channel>
 	/**
-	 * Erases every entry in the channel outside `cynapse.*`, as `deleteEntry` would, moves it to
-	 * the `deleted` lifecycle, which listings hide, and logs `cynapse.channel.deleted` with the
-	 * count (ADR-0014). The channel still resolves, and `setLifecycle` restores it. Deleting it
-	 * again with nothing new to erase returns the last log entry.
+	 * Moves the channel to the `deleted` lifecycle, which listings hide and `setLifecycle`
+	 * undoes. With `erase`, it also erases every entry for good.
 	 */
-	deleteChannel(ref: string, author: string): Entry
-	defineView(ref: string, name: string, filter: ViewFilter, author: string): Entry
-	views(ref: string): View[]
+	deleteChannel(ref: string, author: string, options?: { erase?: boolean }): Promise<DeletedChannel>
+	defineView(ref: string, name: string, filter: ViewFilter, author: string): Promise<View>
+	views(ref: string): Promise<View[]>
 
 	// entries
-	append(ref: string, input: AppendInput): Entry
+	append(ref: string, input: AppendInput): Promise<Entry>
 	/**
-	 * Appends only if no entry in the channel matches `unless`, checked in the same write
-	 * transaction that assigns `seq`, so of two racing writers at most one lands. For the
-	 * at-most-once writes, such as ruling on a decision.
+	 * Appends only if no entry in the channel matches `unless`, checked in the same step as the
+	 * write, so of two racing writers at most one lands. A retracted entry does not count.
 	 */
-	appendUnless(ref: string, input: AppendInput, unless: EntryMatch): ConditionalAppend
-	entry(entryRef: string): Entry | undefined
-	entry(ref: string, seq: number): Entry | undefined
-	entries(ref: string, query?: EntryQuery): Entry[]
-	search(query?: SearchQuery): Entry[]
-	/**
-	 * Erases an entry's content and leaves a tombstone in its place, logged as
-	 * `cynapse.entry.deleted` (ADR-0014). Anyone may delete, since no caller can be verified;
-	 * the log names who did. `cynapse.*` entries cannot be deleted. Deleting a tombstone again
-	 * returns the entry that logged its delete.
-	 */
-	deleteEntry(entryRef: string, author: string): Entry
-	addTags(entryRef: string, tags: string[], author: string): Entry
-	removeTags(entryRef: string, tags: string[], author: string): Entry
+	appendUnless(ref: string, input: AppendInput, unless: EntryMatch): Promise<ConditionalAppend>
+	entry(entryId: string): Promise<Entry | undefined>
+	entries(ref: string, query?: EntryQuery): Promise<Entry[]>
+	search(query?: SearchQuery): Promise<Entry[]>
+	/** Hides an entry's words; `restoreEntry` brings them back. Retracting it again is a no-op. */
+	retractEntry(entryId: string, author: string): Promise<Entry>
+	/** Undoes a retraction. */
+	restoreEntry(entryId: string, author: string): Promise<Entry>
+	/** Removes an entry's content for good, every version of it. */
+	eraseEntry(entryId: string, author: string): Promise<EraseResult>
+	addTags(entryId: string, tags: string[], author: string): Promise<Entry>
+	removeTags(entryId: string, tags: string[], author: string): Promise<Entry>
 
 	// read state
-	markRead(ref: string, participant: string, seq?: number): Member
-	unread(participant: string): UnreadCount[]
+	/** Moves the participant's cursor forward, to `entryId` or the channel's newest entry. */
+	markRead(ref: string, participant: string, entryId?: string): Promise<Member>
+	unread(participant: string): Promise<UnreadCount[]>
+	/** The entries that wait for this participant and have no answer. */
+	awaiting(participant: string): Promise<Entry[]>
 	/**
-	 * The channels whose `lastSeq` moved after `since`, sorted by handle, and a token to pass
-	 * next time. Without `since`, every channel. Cheap enough to poll; call `unread` or
-	 * `entries` only on what it returns. A token from another store fails with
+	 * The first entry after `entryId` in its thread that `as` did not write, waiting for one
+	 * until the timeout, which fails with `timeout`.
+	 */
+	wait(entryId: string, options: WaitOptions): Promise<Entry>
+	/**
+	 * The channels that changed after `since`, sorted by handle, and a token to pass next
+	 * time. Without `since`, every channel. A token from another store fails with
 	 * `foreign_token`, and one it cannot read with `invalid_token`.
 	 */
-	changes(since?: string): Changes
+	changes(since?: string): Promise<Changes>
 
 	// state records
-	setState(ref: string, input: SetStateInput, author: string): StateRecord
-	states(query?: StateQuery): StateRecord[]
+	setState(ref: string, input: SetStateInput, author: string): Promise<StateRecord>
+	states(query?: StateQuery): Promise<StateRecord[]>
 }

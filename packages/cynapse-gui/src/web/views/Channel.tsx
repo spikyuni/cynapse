@@ -1,40 +1,41 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { short } from '../../core/ids.ts'
 import type { MemberRow, Wait } from '../../core/members.ts'
-import type { Channel as ChannelData, Entry, StateRecord } from '../../core/model.ts'
-import { EntryLine, Link, Loading, Refs, RefText, Tag, TypeChip } from '../components.tsx'
+import type { Channel as ChannelData, Entry, EntryPoint, StateRecord } from '../../core/model.ts'
+import { EntryLine, EntryLink, Link, Loading, Refs, RefText, Tag, TypeChip } from '../components.tsx'
 import { navigate, post, useApi, useKeys, useListNav } from '../data.ts'
 import { AnswerBox } from './Triage.tsx'
 
-type Child = { handle: string; title: string; type: string; state: string; anchorSeq?: number }
+type Child = { handle: string; title: string; type: string; state: string; anchorEntry?: string }
 
 type ChannelInfo = {
 	channel: ChannelData
-	anchor?: string
+	anchor?: EntryPoint
 	members: MemberRow[]
 	waits: Wait[]
 	children: Child[]
 	pinned: Entry[]
 	views: string[]
 	states: StateRecord[]
-	/** The ruling on each ruled decision, by the decision's seq. */
-	rulings: Record<string, { seq: number; type: string; author: string; body: string }>
-	/** Entry ids in payloads, as `handle#seq`. */
+	/** The ruling on each ruled decision, by the decision's id. */
+	rulings: Record<string, { id: string; type: string; author: string; body: string }>
+	/** The channel of each entry id in refs and payloads. */
 	idRefs: Record<string, string>
 }
 
 /** Orders entries as a reply tree: each root followed by its replies, depth-first. */
 function threaded(entries: Entry[]): { entry: Entry; depth: number }[] {
-	const bySeq = new Map(entries.map((e) => [e.seq, e]))
-	const kids = new Map<number, Entry[]>()
+	const ids = new Set(entries.map((e) => e.id))
+	const kids = new Map<string, Entry[]>()
 	const roots: Entry[] = []
 	for (const e of entries) {
-		if (e.parentSeq && bySeq.has(e.parentSeq)) kids.set(e.parentSeq, [...(kids.get(e.parentSeq) ?? []), e])
+		if (e.parent && ids.has(e.parent)) kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
 		else roots.push(e)
 	}
 	const out: { entry: Entry; depth: number }[] = []
 	const walk = (e: Entry, depth: number) => {
 		out.push({ entry: e, depth })
-		for (const k of kids.get(e.seq) ?? []) walk(k, depth + 1)
+		for (const k of kids.get(e.id) ?? []) walk(k, depth + 1)
 	}
 	for (const r of roots) walk(r, 0)
 	return out
@@ -43,10 +44,9 @@ function threaded(entries: Entry[]): { entry: Entry; depth: number }[] {
 function Timeline(props: { handle: string; compact?: boolean }) {
 	const { data } = useApi<Entry[]>(`/api/channels/${encodeURIComponent(props.handle)}/entries`)
 	if (!data) return <Loading />
-	const content = data.filter((e) => !e.type.startsWith('cynapse.'))
 	return (
 		<div className={props.compact ? 'timeline compact' : 'timeline'}>
-			{content.map((e) => (
+			{data.map((e) => (
 				<EntryLine key={e.id} entry={e} />
 			))}
 		</div>
@@ -58,7 +58,7 @@ function RulingBox(props: { entry: Entry; ruling: 'ratify' | 'override'; onDone:
 	const [error, setError] = useState<string>()
 	const submit = async () => {
 		try {
-			await post('/api/rule', { ref: `${props.entry.channel}#${props.entry.seq}`, ruling: props.ruling, body })
+			await post('/api/rule', { ref: props.entry.id, ruling: props.ruling, body })
 			props.onDone()
 		} catch (err) {
 			setError((err as Error).message)
@@ -108,8 +108,8 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 					<div key={m.participant} className="tr">
 						<span className={`author kind-${m.kind ?? 'agent'}`}>{m.participant}</span>
 						<span className="muted grow">{m.role}</span>
-						<span className="muted" title="cursor: last read seq">
-							@{m.cursor}
+						<span className="muted" title="cursor: last read entry">
+							{m.cursor ? `@${short(m.cursor)}` : '@—'}
 						</span>
 						{m.unread ? <span className="count">{m.unread}</span> : null}
 					</div>
@@ -122,10 +122,10 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 					<span className="author">{w.waiter}</span> → <span className="pill warn">{w.on}</span>{' '}
 					<span className="muted">
 						{w.kind}
-						{w.seq ? (
+						{w.entry ? (
 							<>
 								{' '}
-								<RefText text={`${w.channel}#${w.seq}`} />
+								<EntryLink handle={w.channel} id={w.entry} />
 							</>
 						) : null}
 					</span>
@@ -135,8 +135,8 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 			{open.length === 0 ? <p className="empty">0 open records</p> : null}
 			{open.map((s) => (
 				<div key={s.key} className="wait">
-					<span className="pill">{s.kind}</span> {s.key}
-					{s.subject ? <span className="muted"> · {s.subject}</span> : null}
+					<span className="pill">{s.type}</span> {s.key}
+					{s.participant ? <span className="muted"> · {s.participant}</span> : null}
 				</div>
 			))}
 			{info.pinned.length ? (
@@ -144,7 +144,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 					<h3>Pinned</h3>
 					{info.pinned.map((e) => (
 						<div key={e.id} className="pinned">
-							<RefText text={`${e.channel}#${e.seq}`} /> <RefText text={e.body} />
+							<EntryLink handle={e.channel} id={e.id} /> <RefText text={e.body} idRefs={info.idRefs} />
 						</div>
 					))}
 				</>
@@ -166,22 +166,21 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 	)
 }
 
-export function Channel(props: { handle: string; seq?: number; side?: string }) {
+export function Channel(props: { handle: string; entry?: string; side?: string }) {
 	const base = `/api/channels/${encodeURIComponent(props.handle)}`
 	const { data: info, error } = useApi<ChannelInfo>(base)
 	const [view, setView] = useState<string>('')
 	const [types, setTypes] = useState<string[]>([])
 	const [tag, setTag] = useState<string>()
-	const [showMeta, setShowMeta] = useState(false)
 	const [threads, setThreads] = useState(false)
-	const [inline, setInline] = useState(new Set<number>())
-	const [action, setAction] = useState<{ seq: number; kind: 'answer' | 'ratify' | 'override' }>()
+	const [inline, setInline] = useState(new Set<string>())
+	const [action, setAction] = useState<{ id: string; kind: 'answer' | 'ratify' | 'override' }>()
 
 	useEffect(() => {
-		setView(info?.channel.state === 'reconciled' && info.views.includes('distilled') ? 'distilled' : '')
+		setView(info?.channel.lifecycle === 'reconciled' && info.views.includes('distilled') ? 'distilled' : '')
 		setTypes([])
 		setTag(undefined)
-	}, [info?.channel.handle, info?.channel.state, info?.views])
+	}, [info?.channel.handle, info?.channel.lifecycle, info?.views])
 
 	const query = new URLSearchParams()
 	if (view) query.set('view', view)
@@ -189,33 +188,23 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 	const { data: all } = useApi<Entry[]>(`${base}/entries?${query}`)
 
 	const shown = useMemo(() => {
-		const list = (all ?? []).filter(
-			(e) => (showMeta || !e.type.startsWith('cynapse.')) && (!types.length || types.includes(e.type)),
-		)
+		const list = (all ?? []).filter((e) => !types.length || types.includes(e.type))
 		return threads ? threaded(list) : list.map((entry) => ({ entry, depth: 0 }))
-	}, [all, showMeta, types, threads])
-	const typeFacets = useMemo(
-		() => [...new Set((all ?? []).map((e) => e.type))].filter((t) => showMeta || !t.startsWith('cynapse.')),
-		[all, showMeta],
-	)
+	}, [all, types, threads])
+	const typeFacets = useMemo(() => [...new Set((all ?? []).map((e) => e.type))], [all])
 	const tagFacets = useMemo(() => [...new Set((all ?? []).flatMap((e) => e.tags))], [all])
 
-	const childAt = useMemo(() => new Map((info?.children ?? []).map((c) => [c.anchorSeq, c])), [info?.children])
+	const childAt = useMemo(() => new Map((info?.children ?? []).map((c) => [c.anchorEntry, c])), [info?.children])
 	const openAsk = useMemo(
 		() =>
 			new Map(
 				(info?.states ?? [])
-					.filter((s) => s.status === 'open' && s.kind === 'needs-input' && s.subject === 'council')
+					.filter((s) => s.status === 'open' && s.type === 'needs-input' && s.participant === 'council')
 					.flatMap((s) => {
 						const asked = all?.find((e) => e.id === s.entryId)
 						const options = (s.value as { options?: unknown } | undefined)?.options
 						return asked
-							? [
-									[
-										asked.seq,
-										{ key: s.key, options: Array.isArray(options) ? options.map(String) : undefined },
-									] as const,
-								]
+							? [[asked.id, { key: s.key, options: Array.isArray(options) ? options.map(String) : undefined }] as const]
 							: []
 					}),
 			),
@@ -224,66 +213,60 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 
 	const initial = Math.max(
 		0,
-		shown.findIndex((row) => row.entry.seq === props.seq),
+		shown.findIndex((row) => row.entry.id === props.entry),
 	)
 	const openEntry = useCallback(
 		(i: number) => {
 			const e = shown[i]?.entry
 			if (!e) return
-			const child = childAt.get(e.seq)
-			if (child) navigate({ view: 'channel', handle: props.handle, seq: e.seq, side: child.handle })
-			else if (e.type.endsWith('.decision')) navigate({ view: 'provenance', handle: e.channel, seq: e.seq })
+			const child = childAt.get(e.id)
+			if (child) navigate({ view: 'channel', handle: props.handle, entry: e.id, side: child.handle })
+			else if (e.type.endsWith('.decision')) navigate({ view: 'provenance', entry: e.id })
 		},
 		[shown, childAt, props.handle],
 	)
 	const [index, setIndex] = useListNav(shown.length, openEntry, initial)
 	useEffect(() => {
-		if (props.seq === undefined) return
-		const i = shown.findIndex((row) => row.entry.seq === props.seq)
+		if (props.entry === undefined) return
+		const i = shown.findIndex((row) => row.entry.id === props.entry)
 		if (i >= 0) setIndex(i)
-	}, [props.seq, shown, setIndex])
+	}, [props.entry, shown, setIndex])
 	const current = shown[index]?.entry
 	useEffect(() => {
 		if (current && current.channel === props.handle) {
-			const hash = `#${current.seq}`
+			const hash = `#${current.id}`
 			if (window.location.hash !== hash)
 				window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`)
 		}
 	}, [current, props.handle])
 
 	/** A decision the Council can still rule on: one ruling per decision. */
-	const rulable = useCallback(
-		(e: Entry) => e.type.endsWith('.decision') && !info?.rulings[String(e.seq)],
-		[info?.rulings],
-	)
+	const rulable = useCallback((e: Entry) => e.type.endsWith('.decision') && !info?.rulings[e.id], [info?.rulings])
 
 	useKeys(
 		useMemo(
 			() => ({
 				v: () => info?.views.includes('distilled') && setView((v) => (v ? '' : 'distilled')),
 				t: () => setThreads((x) => !x),
-				m: () => setShowMeta((x) => !x),
 				r: () => void post(`${base}/read`, {}),
 				o: () =>
 					current &&
-					childAt.has(current.seq) &&
+					childAt.has(current.id) &&
 					setInline((prev) => {
 						const next = new Set(prev)
-						if (next.has(current.seq)) next.delete(current.seq)
-						else next.add(current.seq)
+						if (next.has(current.id)) next.delete(current.id)
+						else next.add(current.id)
 						return next
 					}),
 				s: () => {
-					const child = current && childAt.get(current.seq)
-					if (child) navigate({ view: 'channel', handle: props.handle, seq: current.seq, side: child.handle })
+					const child = current && childAt.get(current.id)
+					if (child) navigate({ view: 'channel', handle: props.handle, entry: current.id, side: child.handle })
 				},
-				x: () => props.side && navigate({ view: 'channel', handle: props.handle, seq: current?.seq }),
-				p: () =>
-					current?.type.endsWith('.decision') &&
-					navigate({ view: 'provenance', handle: current.channel, seq: current.seq }),
-				a: () => current && openAsk.has(current.seq) && setAction({ seq: current.seq, kind: 'answer' }),
-				R: () => current && rulable(current) && setAction({ seq: current.seq, kind: 'ratify' }),
-				O: () => current && rulable(current) && setAction({ seq: current.seq, kind: 'override' }),
+				x: () => props.side && navigate({ view: 'channel', handle: props.handle, entry: current?.id }),
+				p: () => current?.type.endsWith('.decision') && navigate({ view: 'provenance', entry: current.id }),
+				a: () => current && openAsk.has(current.id) && setAction({ id: current.id, kind: 'answer' }),
+				R: () => current && rulable(current) && setAction({ id: current.id, kind: 'ratify' }),
+				O: () => current && rulable(current) && setAction({ id: current.id, kind: 'override' }),
 				Escape: () => setAction(undefined),
 			}),
 			[info?.views, base, current, childAt, props.handle, props.side, openAsk, rulable],
@@ -300,7 +283,7 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 					<div className="row">
 						<TypeChip type={channel.type} />
 						<h1>{channel.title}</h1>
-						<span className={`pill state-${channel.state}`}>{channel.state}</span>
+						<span className={`pill state-${channel.lifecycle}`}>{channel.lifecycle}</span>
 					</div>
 					<div className="muted">
 						<code>{channel.handle}</code>
@@ -308,14 +291,16 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 						{info.anchor ? (
 							<>
 								{' '}
-								· branched from <RefText text={info.anchor} />
+								· branched from <EntryLink handle={info.anchor.handle} id={info.anchor.entry} />
 							</>
 						) : null}
 						{channel.conventions.length ? ` · conventions: ${channel.conventions.join(', ')}` : ''}
-						{me ? ` · you read to #${me.cursor} of #${channel.stats.lastSeq}` : ''}
+						{me && channel.stats.last
+							? ` · you read to ${me.cursor ? short(me.cursor) : 'nothing'} of ${short(channel.stats.last)}`
+							: ''}
 					</div>
 					{channel.purpose ? <p>{channel.purpose}</p> : null}
-					<Refs refs={channel.context} />
+					<Refs refs={channel.refs} idRefs={info.idRefs} />
 				</header>
 
 				<div className="toolbar">
@@ -336,9 +321,6 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 					) : null}
 					<button type="button" className={threads ? 'active' : ''} onClick={() => setThreads((x) => !x)}>
 						threads <kbd>t</kbd>
-					</button>
-					<button type="button" className={showMeta ? 'active' : ''} onClick={() => setShowMeta((x) => !x)}>
-						meta <kbd>m</kbd>
 					</button>
 					<button type="button" onClick={() => void post(`${base}/read`, {})}>
 						mark read <kbd>r</kbd>
@@ -365,10 +347,10 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 				<div className="timeline">
 					{shown.length === 0 ? <p className="empty">0 entries match</p> : null}
 					{shown.map(({ entry, depth }, i) => {
-						const child = childAt.get(entry.seq)
+						const child = childAt.get(entry.id)
 						const isDecision = entry.type.endsWith('.decision')
-						const ruling = info.rulings[String(entry.seq)]
-						const askKey = openAsk.get(entry.seq)
+						const ruling = info.rulings[entry.id]
+						const askKey = openAsk.get(entry.id)
 						return (
 							<div key={entry.id} style={{ marginLeft: `${depth * 1.5}rem` }}>
 								<EntryLine entry={entry} selected={i === index} idRefs={info.idRefs}>
@@ -385,32 +367,32 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 												onClick={() =>
 													setInline((prev) => {
 														const next = new Set(prev)
-														if (next.has(entry.seq)) next.delete(entry.seq)
-														else next.add(entry.seq)
+														if (next.has(entry.id)) next.delete(entry.id)
+														else next.add(entry.id)
 														return next
 													})
 												}
 											>
-												<kbd>o</kbd> {inline.has(entry.seq) ? 'collapse' : 'inline'}
+												<kbd>o</kbd> {inline.has(entry.id) ? 'collapse' : 'inline'}
 											</button>
 											<Link
 												className="inline"
-												to={{ view: 'channel', handle: props.handle, seq: entry.seq, side: child.handle }}
+												to={{ view: 'channel', handle: props.handle, entry: entry.id, side: child.handle }}
 											>
 												<kbd>s</kbd> side by side
 											</Link>
-											{inline.has(entry.seq) ? <Timeline handle={child.handle} compact /> : null}
+											{inline.has(entry.id) ? <Timeline handle={child.handle} compact /> : null}
 										</div>
 									) : null}
 									{isDecision ? (
 										<div className="row">
-											<Link className="inline" to={{ view: 'provenance', handle: entry.channel, seq: entry.seq }}>
+											<Link className="inline" to={{ view: 'provenance', entry: entry.id }}>
 												<kbd>p</kbd> provenance
 											</Link>
 											{ruling ? (
 												<span className="ruling">
 													<TypeChip type={ruling.type} /> by {ruling.author} in{' '}
-													<RefText text={`${entry.channel}#${ruling.seq}`} />
+													<EntryLink handle={entry.channel} id={ruling.id} />
 													{ruling.body ? <>: {ruling.body}</> : null}
 												</span>
 											) : (
@@ -418,14 +400,14 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 													<button
 														type="button"
 														className="inline"
-														onClick={() => setAction({ seq: entry.seq, kind: 'ratify' })}
+														onClick={() => setAction({ id: entry.id, kind: 'ratify' })}
 													>
 														<kbd>R</kbd> ratify
 													</button>
 													<button
 														type="button"
 														className="inline"
-														onClick={() => setAction({ seq: entry.seq, kind: 'override' })}
+														onClick={() => setAction({ id: entry.id, kind: 'override' })}
 													>
 														<kbd>O</kbd> override
 													</button>
@@ -433,16 +415,16 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 											)}
 										</div>
 									) : null}
-									{askKey && action?.seq !== entry.seq ? (
+									{askKey && action?.id !== entry.id ? (
 										<button
 											type="button"
 											className="inline"
-											onClick={() => setAction({ seq: entry.seq, kind: 'answer' })}
+											onClick={() => setAction({ id: entry.id, kind: 'answer' })}
 										>
 											<kbd>a</kbd> answer as the Council
 										</button>
 									) : null}
-									{action?.seq === entry.seq && action.kind === 'answer' && askKey ? (
+									{action?.id === entry.id && action.kind === 'answer' && askKey ? (
 										<AnswerBox
 											channel={props.handle}
 											stateKey={askKey.key}
@@ -450,7 +432,7 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 											onDone={() => setAction(undefined)}
 										/>
 									) : null}
-									{action?.seq === entry.seq && action.kind !== 'answer' ? (
+									{action?.id === entry.id && action.kind !== 'answer' ? (
 										<RulingBox entry={entry} ruling={action.kind} onDone={() => setAction(undefined)} />
 									) : null}
 								</EntryLine>
@@ -465,7 +447,7 @@ export function Channel(props: { handle: string; seq?: number; side?: string }) 
 						<h2 className="grow">
 							<Link to={{ view: 'channel', handle: props.side }}>{props.side}</Link>
 						</h2>
-						<Link className="inline" to={{ view: 'channel', handle: props.handle, seq: props.seq }}>
+						<Link className="inline" to={{ view: 'channel', handle: props.handle, entry: props.entry }}>
 							<kbd>x</kbd> close
 						</Link>
 					</div>

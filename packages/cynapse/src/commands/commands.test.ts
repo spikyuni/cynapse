@@ -1,8 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { channelIdOf } from '../channel-key.js'
 import {
 	CynapseError,
 	EXIT_AMBIGUOUS_ADDRESS,
@@ -11,24 +9,24 @@ import {
 	EXIT_USAGE,
 	renderCliError,
 } from '../cli-error.js'
-import { uuidv5 } from '../ids.js'
 import { setOutputFormat } from '../output.js'
 import { createProgram } from '../program.js'
+import { removeTemp, tempDir } from '../testing/temp.js'
 
 let dir: string
 let db: string
 let log: { mock: { calls: unknown[][] }; mockClear(): void }
 
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), 'cynapse-cli-'))
-	db = join(dir, 'test.db')
+	dir = tempDir('cynapse-cli-')
+	db = join(dir, 'test.dna')
 	log = vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
 afterEach(() => {
 	setOutputFormat('text')
 	vi.restoreAllMocks()
-	rmSync(dir, { recursive: true, force: true })
+	removeTemp(dir)
 })
 
 /** Runs one CLI invocation against the test database and returns what it printed. */
@@ -68,22 +66,22 @@ describe('cynapse channel', () => {
 		expect(brief.channel).toMatchObject({
 			handle: 'auth',
 			purpose: 'ship login',
-			members: [{ participant: 'bob', role: 'reviewer', cursor: 0 }],
-			context: ['gh:spikyuni/cynapse#12'],
+			members: [{ participant: 'bob', role: 'reviewer' }],
+			refs: ['gh:spikyuni/cynapse#12'],
 			conventions: ['sdd.ledger'],
-			stats: { unread: 3 },
+			stats: { entries: 0, unread: 0 },
 		})
 		expect(await cli('channel', 'show', 'auth')).toContain(
-			'context: [spikyuni/cynapse#12](https://github.com/spikyuni/cynapse/issues/12)',
+			'refs: [spikyuni/cynapse#12](https://github.com/spikyuni/cynapse/issues/12)',
 		)
 	})
 
 	it('lists and draws the tree of anchored children', async () => {
 		await cli('--as', 'a', 'channel', 'create', 'epic', '--type', 'sdd.epic', '--title', 'Epic')
-		await cli('--as', 'a', 'entry', 'append', 'epic', '--type', 'sdd.mission.opened', '--body', 'm1')
-		await cli('--as', 'a', 'channel', 'create', 'm1', '--type', 'sdd.mission', '--title', 'M1', '--anchor', 'epic#2')
+		const anchor = await json('--as', 'a', 'entry', 'append', 'epic', '--type', 'sdd.mission.opened', '--body', 'm1')
+		await cli('--as', 'a', 'channel', 'create', 'm1', '--type', 'sdd.mission', '--title', 'M1', '--anchor', anchor.id)
 		expect(await cli('channel', 'tree')).toMatch(/^epic .*\n {2}m1 /)
-		expect((await json('channel', 'list', '--parent', 'epic')).items.map((s: any) => s.handle)).toEqual(['m1'])
+		expect((await json('channel', 'list', '--anchored-in', 'epic')).items.map((s: any) => s.handle)).toEqual(['m1'])
 	})
 
 	it('names what was empty', async () => {
@@ -115,7 +113,6 @@ describe('cynapse channel, keyed by subject', () => {
 	it('creates an address channel from a store and native id, with its owner in --json', async () => {
 		const created = await createRepo()
 		expect(created).toMatchObject({
-			id: channelIdOf({ store: 'gh', nativeId: 'R_kgDOPfmJ6A' }),
 			handle: 'gh:spikyuni/cynapse',
 			kind: 'address',
 			owner: 'unional',
@@ -178,7 +175,7 @@ describe('cynapse channel, keyed by subject', () => {
 	it('changes the owner of an address channel', async () => {
 		await createRepo()
 		const logged = await json('--as', 'unional', 'channel', 'owner', 'gh:spikyuni/cynapse', 'bob')
-		expect(logged).toMatchObject({ type: 'cynapse.channel.owner-changed', data: { from: 'unional', to: 'bob' } })
+		expect(logged).toMatchObject({ owner: 'bob' })
 	})
 
 	it('rejects an unknown kind, an address without an owner and a store without a native id as usage errors', async () => {
@@ -197,13 +194,13 @@ describe('cynapse entry', () => {
 		await cli('--as', 'alice', 'channel', 'create', 'auth', '--type', 'sdd.mission', '--title', 'Add auth')
 	})
 
-	it('appends and shows an entry by its short reference, rendering refs', async () => {
-		const appended = await json(
-			'--as',
+	const append = (author: string, ...args: string[]) => json('--as', author, 'entry', 'append', 'auth', ...args)
+	const note = (author: string, body: string, ...args: string[]) =>
+		append(author, '--type', 'note', '--body', body, ...args)
+
+	it('appends and shows an entry by its id, rendering refs', async () => {
+		const appended = await append(
 			'alice',
-			'entry',
-			'append',
-			'auth',
 			'--type',
 			'sdd.decision',
 			'--body',
@@ -215,35 +212,36 @@ describe('cynapse entry', () => {
 			'--data',
 			'{"choice":"jwt"}',
 		)
-		expect(appended).toMatchObject({ seq: 2, tags: ['sdd.risk'], data: { choice: 'jwt' } })
-		const shown = await json('entry', 'show', 'auth#2')
+		expect(appended).toMatchObject({ author: 'alice', tags: ['sdd.risk'], data: { choice: 'jwt' } })
+		const shown = await json('entry', 'show', appended.id)
 		expect(shown.links[0].url).toBe('https://github.com/spikyuni/cynapse/issues/12')
-		expect(await cli('entry', 'show', 'auth#2')).toContain('use JWT')
+		expect(await cli('entry', 'show', appended.id)).toContain('use JWT')
 	})
 
-	it('is idempotent on --id', async () => {
-		const first = await json('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'x')
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'x', '--id', first.id)
-		expect((await json('entry', 'list', 'auth')).count).toBe(2)
+	it('is idempotent on --key', async () => {
+		const first = await note('alice', 'x', '--key', 'k1')
+		expect((await note('alice', 'x', '--key', 'k1')).id).toBe(first.id)
+		expect((await json('entry', 'list', 'auth')).count).toBe(1)
+		await expect(note('alice', 'y', '--key', 'k1')).rejects.toMatchObject({ code: 'id_conflict' })
 	})
 
 	it('lists unread, meta-only, by type and by tag, and advances with read', async () => {
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'hello')
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'sdd.decision', '--body', 'd')
-		await cli('--as', 'bob', 'tag', 'auth#3', 'sdd.key')
-		expect((await json('--as', 'bob', 'entry', 'list', 'auth', '--unread')).count).toBe(3)
+		await note('alice', 'hello')
+		const decision = await append('alice', '--type', 'sdd.decision', '--body', 'd')
+		await cli('--as', 'bob', 'tag', decision.id, 'sdd.key')
+		expect((await json('--as', 'bob', 'entry', 'list', 'auth', '--unread')).count).toBe(2)
 		expect((await json('entry', 'list', 'auth', '--meta-only')).items[1].body).toBe('')
 		expect((await json('entry', 'list', 'auth', '--type', 'sdd.*')).count).toBe(1)
-		expect((await json('entry', 'list', 'auth', '--tag', 'sdd.key')).items[0].seq).toBe(3)
+		expect((await json('entry', 'list', 'auth', '--tag', 'sdd.key')).items[0].id).toBe(decision.id)
 		await cli('--as', 'bob', 'read', 'auth')
 		expect(await cli('--as', 'bob', 'entry', 'list', 'auth', '--unread')).toBe('0 unread entries found')
 	})
 
 	it('excludes by tag and by author, and saves both in a view', async () => {
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'a')
-		await cli('--as', 'bob', 'entry', 'append', 'auth', '--type', 'note', '--body', 'b')
-		await cli('--as', 'carol', 'entry', 'append', 'auth', '--type', 'note', '--body', 'c')
-		await cli('--as', 'alice', 'tag', 'auth#2', 'x.done')
+		const a = await note('alice', 'a')
+		await note('bob', 'b')
+		await note('carol', 'c')
+		await cli('--as', 'alice', 'tag', a.id, 'x.done')
 		const bodies = async (...args: string[]) =>
 			(await json('entry', 'list', 'auth', '--type', 'note', ...args)).items.map((e: any) => e.body)
 		expect(await bodies('--exclude-tag', 'x.done')).toEqual(['b', 'c'])
@@ -279,33 +277,32 @@ describe('cynapse entry', () => {
 			'--owner',
 			'bob',
 		)
-		await cli('--as', 'alice', 'entry', 'append', 'bob-inbox', '--type', 'note', '--body', 'q?')
-		const rejected = await cli('--as', 'alice', 'tag', 'bob-inbox#2', 'cynapse.handled').catch((e: unknown) => e)
+		const asked = await json('--as', 'alice', 'entry', 'append', 'bob-inbox', '--type', 'note', '--body', 'q?')
+		const rejected = await cli('--as', 'alice', 'tag', asked.id, 'cynapse.handled').catch((e: unknown) => e)
 		expect(rejected).toMatchObject({ code: 'not_owner', exitCode: 1 })
-		expect(await cli('--as', 'bob', 'tag', 'bob-inbox#2', 'cynapse.handled')).toBe('bob-inbox#2 tags: cynapse.handled')
-		await expect(cli('--as', 'alice', 'tag', 'bob-inbox#2', '--remove', 'cynapse.handled')).rejects.toMatchObject({
+		expect(await cli('--as', 'bob', 'tag', asked.id, 'cynapse.handled')).toBe(`${asked.id} tags: cynapse.handled`)
+		await expect(cli('--as', 'alice', 'tag', asked.id, '--remove', 'cynapse.handled')).rejects.toMatchObject({
 			code: 'not_owner',
 		})
-		await expect(cli('--as', 'alice', 'tag', 'auth#1', 'cynapse.handled')).rejects.toMatchObject({
+		expect(await cli('--as', 'bob', 'tag', asked.id, '--remove', 'cynapse.handled')).toBe(`${asked.id} tags: none`)
+		const work = await note('alice', 'w')
+		await expect(cli('--as', 'alice', 'tag', work.id, 'cynapse.handled')).rejects.toMatchObject({
 			code: 'not_address',
 		})
 	})
 
 	it('waits for a reply and prints it, or times out with its own exit code', async () => {
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'q?')
-		const timedOut = await cli('--as', 'alice', 'entry', 'wait', 'auth#2', '--timeout', '0').catch((e: unknown) => e)
+		const question = await note('alice', 'q?')
+		const wait = ['--as', 'alice', 'entry', 'wait', question.id, '--timeout', '0'] as const
+		const timedOut = await cli(...wait).catch((e: unknown) => e)
 		expect(timedOut).toMatchObject({ code: 'timeout', exitCode: EXIT_TIMEOUT })
-		await cli('--as', 'bob', 'entry', 'append', 'auth', '--type', 'note', '--body', 'yes', '--parent', 'auth#2')
-		expect(await json('--as', 'alice', 'entry', 'wait', 'auth#2', '--timeout', '0')).toMatchObject({
-			seq: 3,
-			author: 'bob',
-			body: 'yes',
-		})
-		expect(await cli('--as', 'alice', 'entry', 'wait', 'auth#2', '--timeout', '0')).toContain('auth#3  note  by bob')
+		const reply = await note('bob', 'yes', '--parent', question.id)
+		expect(await json(...wait)).toMatchObject({ id: reply.id, author: 'bob', body: 'yes' })
+		expect(await cli(...wait)).toContain(`${reply.id}  note  by bob`)
 	})
 
 	it('rejects a --timeout that is not a number of seconds', async () => {
-		const error = await cli('--as', 'alice', 'entry', 'wait', 'auth#1', '--timeout', 'soon').catch((e: unknown) => e)
+		const error = await cli('--as', 'alice', 'entry', 'wait', 'x', '--timeout', 'soon').catch((e: unknown) => e)
 		expect(error).toMatchObject({ exitCode: EXIT_USAGE })
 	})
 
@@ -321,6 +318,7 @@ describe('cynapse entry', () => {
 		await expect(cli('entry', 'list', 'nope')).rejects.toThrow('no channel found for "nope"')
 		await expect(cli('entry', 'list', 'nope')).rejects.toMatchObject({ code: 'not_found' })
 		await expect(cli('entry', 'show', 'nope#9')).rejects.toMatchObject({ code: 'not_found' })
+		await expect(cli('entry', 'show', 'aaaaaaaa/9')).rejects.toMatchObject({ code: 'not_found' })
 	})
 })
 
@@ -334,23 +332,23 @@ describe('cynapse state', () => {
 			'set',
 			'arb',
 			'escalation',
-			'--kind',
+			'--type',
 			'needs-input',
 			'--status',
 			'open',
-			'--subject',
+			'--participant',
 			'council',
 		)
-		expect((await json('state', 'list', '--subject', 'council', '--status', 'open')).count).toBe(1)
-		await cli('--as', 'council', 'state', 'set', 'arb', 'escalation', '--kind', 'needs-input', '--status', 'resolved')
+		expect((await json('state', 'list', '--participant', 'council', '--status', 'open')).count).toBe(1)
+		await cli('--as', 'council', 'state', 'set', 'arb', 'escalation', '--type', 'needs-input', '--status', 'resolved')
 		expect(await cli('state', 'list', '--status', 'open')).toBe('0 state records found')
 		await cli('--as', 'a', 'state', 'lifecycle', 'arb', 'reconciled')
-		expect((await json('channel', 'show', 'arb')).channel.state).toBe('reconciled')
+		expect((await json('channel', 'show', 'arb')).channel.lifecycle).toBe('reconciled')
 	})
 
 	it.each([
 		['list', ['state', 'list', '--status', 'opne']],
-		['set', ['--as', 'a', 'state', 'set', 'arb', 'k', '--kind', 'lease', '--status', 'opne']],
+		['set', ['--as', 'a', 'state', 'set', 'arb', 'k', '--type', 'lease', '--status', 'opne']],
 	])('rejects an unknown --status on state %s as a usage error', async (_name, args) => {
 		const error = await cli(...args).catch((e: unknown) => e)
 		expect(error).toBeInstanceOf(CynapseError)
@@ -362,7 +360,7 @@ describe('cynapse state', () => {
 describe('cynapse dev seed', () => {
 	it('refuses --reset without an explicit --db, leaving the default database alone', async () => {
 		vi.stubEnv('CYNAPSE_HOME', dir)
-		const home = join(dir, 'cynapse.db')
+		const home = join(dir, 'cynapse.dna')
 		writeFileSync(home, 'real data')
 		const error = await createProgram('0.0.0')
 			.parseAsync(['node', 'cynapse', 'dev', 'seed', '--reset'])
@@ -390,10 +388,10 @@ describe('cynapse changes', () => {
 		expect(all.items.map((c: any) => c.handle)).toEqual(['auth', 'docs'])
 		expect(all.count).toBe(2)
 
-		await cli('--as', 'bob', 'entry', 'append', 'docs', '--type', 'note')
+		const written = await json('--as', 'bob', 'entry', 'append', 'docs', '--type', 'note')
 		const next = await json('changes', '--since', all.token)
-		expect(next.items).toEqual([expect.objectContaining({ handle: 'docs', lastSeq: 2 })])
-		expect(await cli('changes', '--since', all.token)).toBe(`docs  seq 2\ntoken: ${next.token}`)
+		expect(next.items).toEqual([expect.objectContaining({ handle: 'docs', last: written.id })])
+		expect(await cli('changes', '--since', all.token)).toBe(`docs  ${written.id}\ntoken: ${next.token}`)
 	})
 
 	it('names what was empty and still gives the token to poll with', async () => {
@@ -409,10 +407,21 @@ describe('cynapse changes', () => {
 })
 
 describe('cynapse participant', () => {
-	const unit = uuidv5('cyberlegion:unit/1')
+	let unit: string
 
 	beforeEach(async () => {
-		await cli('participant', 'register', 'cyberlegion:unit/1', '--kind', 'service', '--name', 'cyberlegion', '--self')
+		unit = (
+			await json(
+				'participant',
+				'register',
+				'cyberlegion:unit/1',
+				'--kind',
+				'service',
+				'--name',
+				'cyberlegion',
+				'--self',
+			)
+		).participant.id
 	})
 
 	function register(key: string, name: string, kind = 'agent') {
@@ -423,13 +432,12 @@ describe('cynapse participant', () => {
 		const registered = await register('cyberlegion:role/reviewer', 'reviewer')
 		expect(registered).toMatchObject({
 			participant: {
-				id: uuidv5('cyberlegion:role/reviewer'),
 				kind: 'agent',
 				name: 'reviewer',
-				status: 'live',
+				status: 'active',
 				registeredBy: unit,
 			},
-			channel: { handle: 'reviewer', kind: 'address', owner: uuidv5('cyberlegion:role/reviewer') },
+			channel: { handle: 'reviewer', kind: 'address', owner: registered.participant.id },
 		})
 		expect(
 			await cli(
@@ -458,7 +466,7 @@ describe('cynapse participant', () => {
 			count: 1,
 			items: [{ id: participant.id, status: 'retired' }],
 		})
-		expect(await json('participant', 'list', '--registered-by', unit, '--status', 'live')).toMatchObject({
+		expect(await json('participant', 'list', '--registered-by', unit, '--status', 'active')).toMatchObject({
 			count: 1,
 			items: [{ id: unit }],
 		})
@@ -504,10 +512,21 @@ describe('cynapse participant', () => {
 })
 
 describe('cynapse entry send', () => {
-	const unit = uuidv5('cyberlegion:unit/1')
+	let unit: string
 
 	beforeEach(async () => {
-		await cli('participant', 'register', 'cyberlegion:unit/1', '--kind', 'service', '--name', 'cyberlegion', '--self')
+		unit = (
+			await json(
+				'participant',
+				'register',
+				'cyberlegion:unit/1',
+				'--kind',
+				'service',
+				'--name',
+				'cyberlegion',
+				'--self',
+			)
+		).participant.id
 		await cli(
 			'--as',
 			unit,
@@ -525,7 +544,7 @@ describe('cynapse entry send', () => {
 		const sent = await json('--as', 'alice', 'entry', 'send', 'reviewer', '--type', 'note', '--body', 'please review')
 		expect(sent).toMatchObject({ channel: 'reviewer', author: 'alice', body: 'please review' })
 		expect(await cli('--as', 'alice', 'entry', 'send', 'reviewer', '--type', 'note', '--body', 'again')).toMatch(
-			/^sent reviewer#\d+/,
+			/^sent \S+ to reviewer$/,
 		)
 	})
 
@@ -539,7 +558,8 @@ describe('cynapse entry send', () => {
 	})
 
 	it('does not send to a retired participant', async () => {
-		await cli('--as', unit, 'participant', 'retire', uuidv5('cyberlegion:role/reviewer'))
+		const { participant } = await json('participant', 'resolve', 'reviewer')
+		await cli('--as', unit, 'participant', 'retire', participant.id)
 		await expect(cli('--as', 'alice', 'entry', 'send', 'reviewer', '--type', 'note')).rejects.toMatchObject({
 			code: 'unknown_address',
 		})
@@ -547,65 +567,50 @@ describe('cynapse entry send', () => {
 })
 
 describe('cynapse entry delete and channel delete', () => {
-	const unit = uuidv5('cyberlegion:unit/1')
-
 	beforeEach(async () => {
-		await cli('participant', 'register', 'cyberlegion:unit/1', '--kind', 'service', '--name', 'cyberlegion', '--self')
-		await cli(
-			'--as',
-			unit,
-			'participant',
-			'register',
-			'cyberlegion:role/reviewer',
-			'--kind',
-			'agent',
-			'--name',
-			'reviewer',
-		)
+		await cli('--as', 'alice', 'channel', 'create', 'auth', '--type', 'sdd.mission', '--title', 'Add auth')
 	})
 
-	it('deletes one entry, leaving a tombstone that entry list hides', async () => {
-		const sent = await json('--as', 'alice', 'entry', 'send', 'reviewer', '--type', 'note', '--body', 'secret')
+	const note = (body: string) =>
+		json('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', body, '--tag', 'x.t', '--data', '{}')
 
-		expect(await cli('--as', 'bob', 'entry', 'delete', `reviewer#${sent.seq}`)).toMatch(
-			new RegExp(`^deleted reviewer#${sent.seq}`),
-		)
+	it('retracts one entry, hiding it from entry list, and restores it', async () => {
+		const sent = await note('secret')
 
-		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: '', deleted: { by: 'bob' } })
-		expect(await json('entry', 'list', 'reviewer', '--type', 'note')).toMatchObject({ count: 0 })
-		expect(await json('entry', 'list', 'reviewer', '--type', 'note', '--include-deleted')).toMatchObject({
+		expect(await cli('--as', 'bob', 'entry', 'delete', sent.id)).toBe(`retracted ${sent.id} in auth`)
+
+		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: '', tags: [], deleted: { by: 'bob' } })
+		expect(await json('entry', 'list', 'auth')).toMatchObject({ count: 0 })
+		expect(await json('entry', 'list', 'auth', '--include-deleted')).toMatchObject({
 			count: 1,
 			items: [{ id: sent.id }],
 		})
-		expect(await cli('entry', 'list', 'reviewer', '--type', 'note', '--include-deleted')).toContain('(deleted by bob)')
+		expect(await cli('entry', 'list', 'auth', '--include-deleted')).toContain('(retracted by bob)')
+
+		await cli('--as', 'bob', 'entry', 'restore', sent.id)
+		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: 'secret', tags: ['x.t'], data: {} })
 	})
 
-	it('prints the cynapse.entry.deleted entry under --json', async () => {
-		const sent = await json('--as', 'alice', 'entry', 'send', 'reviewer', '--type', 'note', '--body', 'secret')
+	it('erases an entry for good, naming who asked', async () => {
+		const sent = await note('secret')
 
-		expect(await json('--as', 'alice', 'entry', 'delete', sent.id)).toMatchObject({
-			type: 'cynapse.entry.deleted',
-			author: 'alice',
-			data: { target: sent.id, seq: sent.seq },
-		})
+		const erased = await json('--as', 'bob', 'entry', 'delete', sent.id, '--erase')
+
+		expect(erased).toMatchObject({ entry: { id: sent.id, body: '', deleted: { erased: true, by: 'bob' } }, left: [] })
+		await expect(cli('--as', 'bob', 'entry', 'restore', sent.id)).rejects.toMatchObject({ code: 'deleted' })
 	})
 
-	it('deletes a channel, hiding it from channel list unless asked', async () => {
-		await cli('--as', 'alice', 'channel', 'create', 'auth', '--type', 'sdd.mission', '--title', 'Add auth')
-		await cli('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', 'one')
+	it('deletes a channel, hiding it from channel list unless asked, and keeps its entries', async () => {
+		const sent = await note('one')
 
-		expect(await cli('--as', 'bob', 'channel', 'delete', 'auth')).toMatch(
-			/^deleted auth, erasing 1 entry {2}logged auth#\d+/,
-		)
-		expect(await json('--as', 'bob', 'channel', 'delete', 'auth')).toMatchObject({
-			type: 'cynapse.channel.deleted',
-			data: { count: 1 },
-		})
-		const listed = await json('channel', 'list')
-		expect(listed.items.map((c: { handle: string }) => c.handle)).not.toContain('auth')
+		expect(await cli('--as', 'bob', 'channel', 'delete', 'auth')).toBe('deleted auth')
+		expect(await cli('channel', 'list')).toBe('0 channels found')
 		expect(await json('channel', 'list', '--include-deleted')).toMatchObject({
-			items: expect.arrayContaining([expect.objectContaining({ handle: 'auth', state: 'deleted' })]),
+			items: [{ handle: 'auth', lifecycle: 'deleted' }],
 		})
-		expect(await json('entry', 'list', 'auth', '--type', 'note')).toMatchObject({ count: 0 })
+		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: 'one' })
+
+		expect(await cli('--as', 'bob', 'channel', 'delete', 'auth', '--erase')).toBe('deleted auth, erasing 1 entry')
+		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: '', deleted: { erased: true } })
 	})
 })

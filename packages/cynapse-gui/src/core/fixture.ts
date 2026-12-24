@@ -4,7 +4,7 @@
 import { createMemoryStore, type MemoryStore } from './memory-store.ts'
 import { COUNCIL } from './model.ts'
 
-export function createFixtureStore(): MemoryStore {
+export async function createFixtureStore(): Promise<MemoryStore> {
 	const store = createMemoryStore({ now: () => new Date('2026-09-28T09:00:00Z') })
 	for (const [id, kind, name] of [
 		[COUNCIL, 'human', 'The Council'],
@@ -17,17 +17,17 @@ export function createFixtureStore(): MemoryStore {
 		['operator', 'agent', 'fleet operator'],
 		['github', 'service', 'GitHub'],
 	] as const) {
-		store.addParticipant({ id, kind, name })
+		await store.addParticipant({ id, kind, name })
 	}
-	seedHierarchy(store)
-	seedGraph(store)
-	seedTruss(store)
-	seedCoordination(store)
+	const change = await seedCoordination(store)
+	const decision = await seedHierarchy(store, change)
+	await seedGraph(store)
+	await seedTruss(store, decision)
 	return store
 }
 
-function seedHierarchy(store: MemoryStore) {
-	store.createChannel({
+async function seedHierarchy(store: MemoryStore, change: string) {
+	await store.createChannel({
 		handle: 'init-identity',
 		type: 'sdd.initiative',
 		title: 'Identity platform',
@@ -36,9 +36,9 @@ function seedHierarchy(store: MemoryStore) {
 			{ participant: COUNCIL, role: 'owner' },
 			{ participant: 'planner', role: 'planner' },
 		],
-		context: ['gh:spikyuni/cynapse#20'],
+		refs: ['gh:spikyuni/cynapse#20'],
 	})
-	store.append('init-identity', {
+	await store.append('init-identity', {
 		author: COUNCIL,
 		type: 'sdd.initiative.opened',
 		body: 'Open the identity platform initiative.',
@@ -53,41 +53,41 @@ function seedHierarchy(store: MemoryStore) {
 		'm-audit-log': 'Audit log writer',
 	}
 	for (const epic of epics) {
-		const anchor = store.append('init-identity', {
+		const anchor = await store.append('init-identity', {
 			author: 'planner',
 			type: 'sdd.epic.opened',
 			body: `Epic: ${epic.title}`,
 		})
-		store.createChannel({
+		await store.createChannel({
 			handle: epic.handle,
 			type: 'sdd.epic',
 			title: epic.title,
-			anchor: `init-identity#${anchor.seq}`,
+			anchor: anchor.id,
 			members: [
 				{ participant: COUNCIL, role: 'owner' },
 				{ participant: 'planner', role: 'planner' },
 			],
 		})
 		for (const mission of epic.missions) {
-			const opened = store.append(epic.handle, {
+			const opened = await store.append(epic.handle, {
 				author: 'planner',
 				type: 'sdd.mission.opened',
 				body: `Mission: ${missionTitles[mission]}`,
 			})
-			store.createChannel({
+			await store.createChannel({
 				handle: mission,
 				type: 'sdd.mission',
 				title: missionTitles[mission] ?? mission,
-				anchor: `${epic.handle}#${opened.seq}`,
+				anchor: opened.id,
 				members: [
 					{ participant: COUNCIL, role: 'owner' },
 					{ participant: 'builder', role: 'builder' },
 					{ participant: 'reviewer', role: 'reviewer' },
 				],
-				context: [`gh:spikyuni/cynapse#${30 + epic.missions.indexOf(mission)}`],
+				refs: [`gh:spikyuni/cynapse#${30 + epic.missions.indexOf(mission)}`],
 				conventions: ['sdd.mission-ledger'],
 			})
-			store.defineView(mission, {
+			await store.defineView(mission, {
 				name: 'distilled',
 				filter: { types: ['sdd.decision', 'sdd.outcome', 'cynapse.summary'] },
 			})
@@ -95,78 +95,79 @@ function seedHierarchy(store: MemoryStore) {
 	}
 
 	// A reconciled mission: a raw ledger with a distilled view over it.
-	store.append('m-login', {
+	await store.append('m-login', {
 		author: 'builder',
 		type: 'sdd.note',
 		body: 'Explored the session middleware; three call sites read the cookie directly.',
 		tags: ['topic:auth'],
 		refs: ['gh:spikyuni/cynapse#31'],
 	})
-	store.append('m-login', {
+	await store.append('m-login', {
 		author: 'builder',
 		type: 'sdd.note',
 		body: 'Tried a shim in front of the cookie reader — too leaky, dropping it.',
 		tags: ['topic:auth'],
 	})
-	const decision = store.append('m-login', {
+	const decision = await store.append('m-login', {
 		author: 'builder',
 		type: 'sdd.decision',
 		body: 'Issue short-lived access tokens (15 min) and rotate refresh tokens on use.',
 		tags: ['topic:auth', 'decision:tokens'],
 	})
-	store.append('m-login', {
+	const review = await store.append('m-login', {
 		author: 'reviewer',
 		type: 'sdd.review',
 		body: 'Agree. Make the rotation window configurable.',
 		parent: decision.id,
 	})
-	store.append('m-login', {
+	await store.append('m-login', {
 		author: 'builder',
 		type: 'sdd.note',
 		body: 'Done — window is `AUTH_ROTATION_MS`.',
-		parent: 'm-login#4',
+		parent: review.id,
 	})
-	store.append('m-login', {
+	await store.append('m-login', {
 		author: 'builder',
 		type: 'sdd.outcome',
 		body: 'Login issues tokens. Merged in gh:spikyuni/cynapse#34.',
 		refs: ['gh:spikyuni/cynapse#34'],
 		tags: ['topic:auth'],
 	})
-	store.pin('m-login', decision.seq)
-	store.setLifecycle('m-login', 'reconciled', 'reviewer')
-	store.markRead('m-login', COUNCIL, 3)
+	await store.pin(decision.id)
+	await store.setLifecycle('m-login', 'reconciled')
+	await store.markRead('m-login', COUNCIL, decision.id)
 
 	// A mission that needs the Council.
-	store.append('m-token-refresh', {
+	await store.append('m-token-refresh', {
 		author: 'builder',
 		type: 'sdd.note',
 		body: 'Refresh endpoint drafted. Open question on revocation.',
 		tags: ['topic:auth'],
 	})
-	const ask = store.append('m-token-refresh', {
+	const ask = await store.append('m-token-refresh', {
 		author: 'builder',
 		type: 'sdd.needs-input',
 		body: 'Should a revoked refresh token revoke the whole family, or only itself?',
 		tags: ['topic:auth'],
 	})
-	store.setState(
+	await store.setState(
 		'm-token-refresh',
-		{ key: 'revocation', kind: 'needs-input', status: 'open', subject: COUNCIL, entryId: ask.id },
+		{ key: 'revocation', type: 'needs-input', status: 'open', participant: COUNCIL, entryId: ask.id },
 		'builder',
 	)
 
-	store.append('m-audit-log', {
+	await store.append('m-audit-log', {
 		author: 'builder',
 		type: 'sdd.note',
 		body: 'Audit writer appends to the change feed; retention 90 days.',
 		tags: ['topic:audit'],
-		refs: ['changes#1'],
+		refs: [change],
 	})
+	return decision.id
 }
 
-function seedGraph(store: MemoryStore) {
-	store.createChannel({
+async function seedGraph(store: MemoryStore) {
+	await store.createChannel({
 		handle: 'graph-identity',
 		type: 'sdd.mission-graph',
 		title: 'Identity mission graph',
@@ -196,35 +197,35 @@ function seedGraph(store: MemoryStore) {
 			body: `ready: ${ready.join(', ') || '(none)'}`,
 			data: { ready, whyReady },
 		})
-	node('login', 'Login with tokens', 'm-login')
-	node('refresh', 'Token refresh', 'm-token-refresh')
-	node('audit', 'Audit log writer', 'm-audit-log')
-	node('revocation', 'Revocation list')
-	node('sso', 'Single sign-on')
-	edge('login', 'refresh')
-	edge('login', 'audit')
-	edge('refresh', 'revocation')
-	edge('audit', 'sso')
-	edge('revocation', 'sso')
-	frontier(['login'], { login: 'no RAW predecessors' })
-	store.append('graph-identity', {
+	await node('login', 'Login with tokens', 'm-login')
+	await node('refresh', 'Token refresh', 'm-token-refresh')
+	await node('audit', 'Audit log writer', 'm-audit-log')
+	await node('revocation', 'Revocation list')
+	await node('sso', 'Single sign-on')
+	await edge('login', 'refresh')
+	await edge('login', 'audit')
+	await edge('refresh', 'revocation')
+	await edge('audit', 'sso')
+	await edge('revocation', 'sso')
+	await frontier(['login'], { login: 'no RAW predecessors' })
+	await store.append('graph-identity', {
 		author: 'operator',
 		type: 'sdd.graph.claim',
 		body: 'builder claims login',
 		data: { node: 'login', by: 'builder' },
 	})
-	store.append('graph-identity', {
+	await store.append('graph-identity', {
 		author: 'operator',
 		type: 'sdd.graph.retire',
 		body: 'login retired: merged',
 		data: { node: 'login', outcome: 'merged' },
 	})
-	frontier(['refresh', 'audit'], {
+	await frontier(['refresh', 'audit'], {
 		refresh: 'RAW predecessor login retired',
 		audit: 'RAW predecessor login retired',
 		revocation: 'held: RAW predecessor refresh not retired',
 	})
-	store.append('graph-identity', {
+	await store.append('graph-identity', {
 		author: 'operator',
 		type: 'sdd.graph.claim',
 		body: 'builder claims refresh',
@@ -232,9 +233,9 @@ function seedGraph(store: MemoryStore) {
 	})
 }
 
-function seedTruss(store: MemoryStore) {
+async function seedTruss(store: MemoryStore, decided: string) {
 	const electorate = ['spec-writer', 'test-writer', 'impl-writer']
-	store.createChannel({
+	await store.createChannel({
 		handle: 'truss-auth',
 		type: 'truss.mission',
 		title: 'Propagate token auth across artifacts',
@@ -243,7 +244,7 @@ function seedTruss(store: MemoryStore) {
 			{ participant: COUNCIL, role: 'owner' },
 			...electorate.map((p) => ({ participant: p, role: 'workflow' })),
 		],
-		context: ['gh:spikyuni/cynapse#40', 'm-login#3'],
+		refs: ['gh:spikyuni/cynapse#40', decided],
 	})
 	const contribution = (author: string, artifact: string, body: string) =>
 		store.append('truss-auth', {
@@ -255,109 +256,113 @@ function seedTruss(store: MemoryStore) {
 				set: artifact,
 				artifacts: [`${artifact}/auth.md`],
 				workflow: 'token-auth',
-				provenance: { from: 'm-login#3' },
+				provenance: { from: decided },
 			},
 		})
-	contribution('spec-writer', 'spec', 'Spec: tokens expire after 15 minutes; refresh rotates.')
-	contribution('test-writer', 'tests', 'Tests assert a 15-minute expiry and single-use refresh tokens.')
-	contribution('impl-writer', 'impl', 'Impl keeps a 60-minute expiry for legacy clients.')
+	const spec = await contribution('spec-writer', 'spec', 'Spec: tokens expire after 15 minutes; refresh rotates.')
+	const tests = await contribution(
+		'test-writer',
+		'tests',
+		'Tests assert a 15-minute expiry and single-use refresh tokens.',
+	)
+	const impl = await contribution('impl-writer', 'impl', 'Impl keeps a 60-minute expiry for legacy clients.')
 
 	// A settled arbitration: anchor → child channel → decision written back.
-	const settled = store.append('truss-auth', {
+	const settled = await store.append('truss-auth', {
 		author: 'test-writer',
 		type: 'truss.arbitration-needed',
 		body: 'Does refresh rotation apply to legacy clients?',
-		refs: ['truss-auth#1', 'truss-auth#2'],
+		refs: [spec.id, tests.id],
 	})
-	store.createChannel({
+	await store.createChannel({
 		handle: 'arb-auth-rotation',
 		type: 'truss.arbitration',
 		title: 'Rotation for legacy clients',
-		anchor: `truss-auth#${settled.seq}`,
+		anchor: settled.id,
 		members: electorate.map((p) => ({ participant: p, role: 'elector' })),
 	})
-	store.append('arb-auth-rotation', {
+	const agreeSpec = await store.append('arb-auth-rotation', {
 		author: 'spec-writer',
 		type: 'truss.answer.agree',
 		body: 'Rotation applies to every client.',
-		refs: ['truss-auth#1'],
+		refs: [spec.id],
 	})
-	store.append('arb-auth-rotation', {
+	const agreeTest = await store.append('arb-auth-rotation', {
 		author: 'test-writer',
 		type: 'truss.answer.agree',
 		body: 'Tests already assume it.',
-		refs: ['truss-auth#2'],
+		refs: [tests.id],
 	})
-	store.append('arb-auth-rotation', {
+	const yielded = await store.append('arb-auth-rotation', {
 		author: 'impl-writer',
 		type: 'truss.answer.yield',
 		body: 'Uncontested — yielding.',
 	})
-	store.setState(
+	await store.setState(
 		'arb-auth-rotation',
-		{ key: 'answers', kind: 'pending-answers', status: 'resolved', value: { waiting: [] } },
+		{ key: 'answers', type: 'pending-answers', status: 'resolved', value: { waiting: [] } },
 		'spec-writer',
 	)
-	store.setLifecycle('arb-auth-rotation', 'closed', 'spec-writer')
-	store.append('truss-auth', {
+	store.setLifecycle('arb-auth-rotation', 'closed')
+	await store.append('truss-auth', {
 		author: 'spec-writer',
 		type: 'truss.decision',
 		body: 'Rotation applies to all clients, legacy included.',
 		parent: settled.id,
-		refs: ['arb-auth-rotation#1', 'arb-auth-rotation#2', 'arb-auth-rotation#3'],
+		refs: [agreeSpec.id, agreeTest.id, yielded.id],
 		tags: ['topic:auth'],
 		data: { outcome: 'agree', arbitration: 'arb-auth-rotation' },
 	})
 
 	// An open arbitration that has escalated to the Council.
-	const open = store.append('truss-auth', {
+	const open = await store.append('truss-auth', {
 		author: 'impl-writer',
 		type: 'truss.arbitration-needed',
 		body: 'Token expiry: 15 minutes (spec, tests) or 60 minutes (impl)?',
-		refs: ['truss-auth#1', 'truss-auth#2', 'truss-auth#3'],
+		refs: [spec.id, tests.id, impl.id],
 		tags: ['topic:auth'],
 	})
-	store.createChannel({
+	await store.createChannel({
 		handle: 'arb-auth-expiry',
 		type: 'truss.arbitration',
 		title: 'Token expiry',
-		anchor: `truss-auth#${open.seq}`,
+		anchor: open.id,
 		members: [
 			{ participant: COUNCIL, role: 'arbiter' },
 			...electorate.map((p) => ({ participant: p, role: 'elector' })),
 		],
 	})
-	store.append('arb-auth-expiry', {
+	await store.append('arb-auth-expiry', {
 		author: 'spec-writer',
 		type: 'truss.answer.agree',
 		body: '15 minutes — the spec is explicit.',
-		refs: ['truss-auth#1'],
+		refs: [spec.id],
 	})
-	store.append('arb-auth-expiry', {
+	await store.append('arb-auth-expiry', {
 		author: 'impl-writer',
 		type: 'truss.answer.disagree',
 		body: 'Legacy clients cannot refresh that often; 60 minutes.',
-		refs: ['truss-auth#3'],
+		refs: [impl.id],
 	})
-	store.setState(
+	await store.setState(
 		'arb-auth-expiry',
-		{ key: 'answers', kind: 'pending-answers', status: 'open', value: { waiting: ['test-writer'] } },
+		{ key: 'answers', type: 'pending-answers', status: 'open', value: { waiting: ['test-writer'] } },
 		'spec-writer',
 	)
-	store.setLifecycle('arb-auth-expiry', 'escalated', 'spec-writer')
-	const escalation = store.append('arb-auth-expiry', {
+	store.setLifecycle('arb-auth-expiry', 'escalated')
+	const escalation = await store.append('arb-auth-expiry', {
 		author: 'spec-writer',
 		type: 'truss.escalation',
 		body: 'Deadlocked 1–1 with test-writer silent. Council: which expiry?',
 		tags: ['topic:auth'],
 	})
-	store.setState(
+	await store.setState(
 		'arb-auth-expiry',
 		{
 			key: 'escalation',
-			kind: 'needs-input',
+			type: 'needs-input',
 			status: 'open',
-			subject: COUNCIL,
+			participant: COUNCIL,
 			entryId: escalation.id,
 			value: { question: 'Token expiry?', options: ['15 minutes', '60 minutes'] },
 		},
@@ -365,8 +370,8 @@ function seedTruss(store: MemoryStore) {
 	)
 }
 
-function seedCoordination(store: MemoryStore) {
-	store.createChannel({
+async function seedCoordination(store: MemoryStore) {
+	await store.createChannel({
 		handle: 'coord',
 		type: 'coord.channel',
 		title: 'Fleet coordination',
@@ -376,40 +381,41 @@ function seedCoordination(store: MemoryStore) {
 			{ participant: 'builder', role: 'agent' },
 		],
 	})
-	store.append('coord', { author: 'operator', type: 'coord.message', body: 'builder: take refresh next.' })
-	store.append('coord', {
+	await store.append('coord', { author: 'operator', type: 'coord.message', body: 'builder: take refresh next.' })
+	await store.append('coord', {
 		author: 'builder',
 		type: 'coord.lease',
 		body: 'Leasing src/auth/** for 30 min.',
 		data: { paths: ['src/auth/**'], ttl: 1800, exclusive: true },
 	})
-	store.setState(
+	await store.setState(
 		'coord',
-		{ key: 'lease:src/auth', kind: 'lease', status: 'open', subject: 'builder', value: { paths: ['src/auth/**'] } },
+		{ key: 'lease:src/auth', type: 'lease', status: 'open', participant: 'builder', value: { paths: ['src/auth/**'] } },
 		'builder',
 	)
-	store.append('coord', {
+	await store.append('coord', {
 		author: 'builder',
 		type: 'coord.message',
 		body: 'Waiting on the Council for revocation semantics.',
 	})
 
-	store.createChannel({
+	await store.createChannel({
 		handle: 'changes',
 		type: 'feed.changes',
 		title: 'Change feed',
 		members: [{ participant: COUNCIL, role: 'observer' }],
 	})
-	store.append('changes', {
+	const merged = await store.append('changes', {
 		author: 'github',
 		type: 'feed.change',
 		body: 'PR merged: token login.',
 		refs: ['gh:spikyuni/cynapse#34'],
 	})
-	store.append('changes', {
+	await store.append('changes', {
 		author: 'github',
 		type: 'feed.change',
 		body: 'Issue opened: revocation semantics.',
 		refs: ['gh:spikyuni/cynapse#41'],
 	})
+	return merged.id
 }
