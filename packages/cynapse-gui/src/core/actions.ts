@@ -31,8 +31,9 @@ export async function rulings(store: Store, ref: string): Promise<Record<string,
 export async function answer(
 	store: Store,
 	input: { channel: string; key: string; body: string; choice?: string },
+	reader?: string,
 ): Promise<Entry> {
-	const council = await councilId(store)
+	const council = await councilId(store, reader)
 	const record = (
 		await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: council })
 	).find((r) => r.key === input.key)
@@ -65,6 +66,7 @@ export async function ruleOnDecision(
 	store: Store,
 	/** `ref` is the decision's id. */
 	input: { ref: string; ruling: 'ratify' | 'override'; body?: string },
+	reader?: string,
 ): Promise<Entry> {
 	const decision = await store.entry(input.ref)
 	if (!decision?.type.endsWith('.decision')) throw new ActionError(`${short(input.ref)} is not a decision`)
@@ -77,7 +79,7 @@ export async function ruleOnDecision(
 	const result = await store.appendUnless(
 		decision.channelId,
 		{
-			author: await councilId(store),
+			author: await councilId(store, reader),
 			type: `${namespace}.${input.ruling}`,
 			body: note || 'Ratified.',
 			parent: decision.id,

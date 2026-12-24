@@ -18,7 +18,7 @@ let dir: string
 let db: string
 let log: ReturnType<typeof vi.spyOn>
 const close = vi.fn(async () => {})
-const start = vi.fn(async ({ port = 4173 }: { store: Store; port?: number }) => ({
+const start = vi.fn(async ({ port = 4173 }: { store: Store; port?: number; participant?: string; db?: string }) => ({
 	url: `http://127.0.0.1:${port}`,
 	close,
 }))
@@ -60,6 +60,20 @@ describe('cynapse gui', () => {
 		await gui('--port', '8080', '--no-open')
 		expect(start).toHaveBeenCalledWith(expect.objectContaining({ port: 8080 }))
 		expect(openBrowser).not.toHaveBeenCalled()
+		await stop()
+	})
+
+	it('reads as --as, and tells the GUI which --db it opened', async () => {
+		await gui('--as', 'ada', '--no-open')
+		expect(start).toHaveBeenCalledWith(expect.objectContaining({ participant: 'ada', db }))
+		await stop()
+	})
+
+	it('leaves the reader to the GUI without --as, whatever $CYNAPSE_PARTICIPANT says', async () => {
+		vi.stubEnv('CYNAPSE_PARTICIPANT', 'some-agent')
+		await gui('--no-open')
+		expect(start.mock.calls[0]?.[0].participant).toBeUndefined()
+		vi.unstubAllEnvs()
 		await stop()
 	})
 

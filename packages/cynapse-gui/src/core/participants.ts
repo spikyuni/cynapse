@@ -23,6 +23,34 @@ export async function councilId(store: Store, name: string = COUNCIL): Promise<s
 	return found.id
 }
 
+/** A reader nobody is registered as, and the CLI commands that register them, to run in order. */
+export type NoReader = { name: string; commands: string[] }
+
+/**
+ * A human is registered by a `service`, which registers itself first. `db` is the store's
+ * `--db`, when the GUI was given one, so the commands land in the store it reads.
+ */
+export function noReader(name: string, db?: string): NoReader {
+	const cli = db === undefined ? 'cynapse' : `cynapse --db ${quote(db)}`
+	const slug =
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-|-$/g, '') || 'reader'
+	return {
+		name,
+		commands: [
+			`${cli} participant register local:registrar --kind service --name local --self`,
+			`${cli} --as local participant register local:${slug} --kind human --name ${quote(name)}`,
+		],
+	}
+}
+
+/** One shell word. */
+function quote(word: string): string {
+	return /^[\w./:@-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
+}
+
 /**
  * What the UI calls a participant: its name, with its id where two active participants share
  * it. Anything that is not a participant's id, such as a channel handle, is left as it is.

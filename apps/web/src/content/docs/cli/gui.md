@@ -19,17 +19,27 @@ cynapse gui needs @spikyuni/cynapse-gui; install it next to cynapse: npm install
 **Usage**
 
 ```bash
-cynapse gui [--port <n>] [--no-open]
+cynapse gui [--port <n>] [--no-open] [--as <participant>]
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--port <n>` | The loopback port to serve on. Default `4173`. A whole number. |
 | `--no-open` | Print the URL without opening a browser. |
+| `--as <participant>` | Who the viewer reads and writes as, by name or id. Default `council`. `$CYNAPSE_PARTICIPANT` is not used here. |
 
 The server listens on `127.0.0.1` only. If the port is taken the command exits `1` with
 `port 4173 is in use; pass --port <n> to pick another`. `--db` selects the store, as for every
-command; `--as` is not used.
+command.
+
+The viewer reads and writes as a registered participant. While nobody is registered under that name,
+Triage says so and every write is refused; Hierarchy and Search still work. A `service` participant
+registers a human, so registering `council` takes two commands (add the same `--db` if you use one):
+
+```bash
+cynapse participant register local:registrar --kind service --name local --self
+cynapse --as local participant register local:council --kind human --name council
+```
 
 Under `--json` it prints the object `{ "url": "http://127.0.0.1:4173" }`, pretty-printed over three lines. Browser opening is best
 effort (`open`, `cmd /c start` or `xdg-open`); on a machine with no opener you still get the URL.

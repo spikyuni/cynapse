@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { short } from '../../core/ids.ts'
+import type { NoReader } from '../../core/participants.ts'
 import type { Triage as TriageData } from '../../core/triage.ts'
 import { Empty, EntryLink, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
 import { navigate, post, useApi, useKeys, useListNav, useName } from '../data.ts'
@@ -57,7 +58,7 @@ export function AnswerBox(props: { channel: string; stateKey: string; options?: 
 
 export function Triage() {
 	const name = useName()
-	const { data, error } = useApi<TriageData>('/api/triage')
+	const { data, error } = useApi<TriageData & { noReader?: NoReader }>('/api/triage')
 	const [answering, setAnswering] = useState<string>()
 	const items: Item[] = useMemo(
 		() =>
@@ -93,13 +94,32 @@ export function Triage() {
 
 	if (!data) return <Loading error={error} />
 	const total = data.needsInput.length + data.arbitrations.length
+	const missing = data.noReader
+	const heading = missing
+		? `nobody is registered as ${missing.name}`
+		: total
+			? `${total} need your hands`
+			: 'nothing needs your hands'
 	return (
 		<div className="view">
 			<h1>
-				Triage <span className="muted">— {total ? `${total} need your hands` : 'nothing needs your hands'}</span>
+				Triage <span className="muted">— {heading}</span>
 			</h1>
 
-			<section>
+			{missing ? (
+				<div className="card alert">
+					<p>
+						Nobody is registered as <strong>{missing.name}</strong>, so what needs their input and what they have not
+						read cannot be listed. Register them:
+					</p>
+					<pre>{missing.commands.join('\n')}</pre>
+					<p>
+						<Link to="/tree">Hierarchy</Link> and <Link to="/search">Search</Link> work without a reader.
+					</p>
+				</div>
+			) : null}
+
+			<section hidden={!!missing}>
 				<h2>Needs your input</h2>
 				{data.needsInput.length === 0 ? <Empty what="needs-input for the Council" /> : null}
 				{data.needsInput.map((n) => {
@@ -182,7 +202,7 @@ export function Triage() {
 				))}
 			</section>
 
-			<section>
+			<section hidden={!!missing}>
 				<h2>Unread</h2>
 				{data.unread.length === 0 ? <Empty what="unread channels" /> : null}
 				<div className="table">

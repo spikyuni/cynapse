@@ -41,7 +41,16 @@ example apart from your own cynapse store, point `CYNAPSE_GUI_DB` elsewhere for 
 running GUI with Playwright and the system Chrome.
 
 The GUI reads and writes as the registered participant named `council` (`pnpm seed` registers
-one), so it is local only. It listens
+one), or the one `cynapse gui --as <participant>` names. While nobody is registered under that
+name, Triage says so and shows the commands that register them, and writes are refused;
+Hierarchy and Search work without a reader. To register `council`:
+
+```sh
+cynapse participant register local:registrar --kind service --name local --self
+cynapse --as local participant register local:council --kind human --name council
+```
+
+The GUI is local only. It listens
 on 127.0.0.1, and the API refuses a Host other than `127.0.0.1` or `localhost` on the
 served port (DNS rebinding), a write that is not `application/json` (a cross-site form),
 and a write whose `Origin` is another site.

@@ -6,14 +6,22 @@ import { foldGraph } from '../core/graph.ts'
 import { hierarchy } from '../core/hierarchy.ts'
 import { members, waits } from '../core/members.ts'
 import { COUNCIL, type Store } from '../core/model.ts'
-import { councilId, findParticipant } from '../core/participants.ts'
+import { councilId, findParticipant, noReader } from '../core/participants.ts'
 import { payloadIdRefs, provenance } from '../core/provenance.ts'
 import { triage } from '../core/triage.ts'
 import { localOnly } from './guard.ts'
 
 const list = (value: string | undefined) => (value ? value.split(',').filter(Boolean) : undefined)
 
-export function createApi(store: Store, options: { participant?: string; port?: number } = {}) {
+export type ApiOptions = {
+	/** Who reads and writes: an id or a name. Default `council`. */
+	participant?: string
+	/** The `--db` the store was opened with, named in the commands that register the reader. */
+	db?: string
+	port?: number
+}
+
+export function createApi(store: Store, options: ApiOptions = {}) {
 	const council = options.participant ?? COUNCIL
 	// Looked up on each request: the Council may register while the GUI runs.
 	const reader = async () => findParticipant(await store.participants(), council)?.id
@@ -26,7 +34,13 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 		throw err
 	})
 
-	app.get('/triage', async (c) => c.json(await triage(store, await reader())))
+	app.get('/triage', async (c) => {
+		const id = await reader()
+		return c.json({
+			...(await triage(store, id)),
+			...(id === undefined && { noReader: noReader(council, options.db) }),
+		})
+	})
 	app.get('/tree', async (c) => c.json(await hierarchy(store, await reader())))
 	app.get('/waits', async (c) => c.json(await waits(store)))
 	// Everything else speaks in ids; the UI names them from this.
@@ -114,12 +128,12 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 
 	app.post('/answer', async (c) => {
 		const body = await c.req.json<{ channel: string; key: string; body: string }>()
-		return c.json(await answer(store, body))
+		return c.json(await answer(store, body, council))
 	})
 
 	app.post('/rule', async (c) => {
 		const body = await c.req.json<{ ref: string; ruling: 'ratify' | 'override'; body?: string }>()
-		return c.json(await ruleOnDecision(store, body))
+		return c.json(await ruleOnDecision(store, body, council))
 	})
 
 	return app

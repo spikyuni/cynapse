@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createFixtureStore } from '../core/fixture.ts'
+import { createMemoryStore, id } from '../core/memory-store.ts'
 import { nth } from '../testing/nth.ts'
 import { createApi } from './api.ts'
 
@@ -110,5 +111,71 @@ describe('api', () => {
 		const ruled = await json(post('/api/rule', { ref: await nth(store, 'truss-auth', 5), ruling: 'ratify' }))
 		expect(ruled.type).toBe('truss.ratify')
 		expect((await post('/api/rule', { ref: await nth(store, 'truss-auth', 1), ruling: 'ratify' })).status).toBe(400)
+	})
+})
+
+describe('the reader', () => {
+	const post = (app: ReturnType<typeof createApi>, path: string, body: unknown) =>
+		app.request(path, {
+			method: 'POST',
+			body: JSON.stringify(body),
+			headers: { 'content-type': 'application/json' },
+		})
+
+	it('says nobody is registered as the reader, with the commands that register them', async () => {
+		const body = await json(createApi(createMemoryStore()).request('/api/triage'))
+		expect(body.noReader).toEqual({
+			name: 'council',
+			commands: [
+				'cynapse participant register local:registrar --kind service --name local --self',
+				'cynapse --as local participant register local:council --kind human --name council',
+			],
+		})
+	})
+
+	it('names the reader asked for, and the store named by --db', async () => {
+		const app = createApi(createMemoryStore(), { participant: "Ada O'Neil", db: '/tmp/my stores/a.dna' })
+		const body = await json(app.request('/api/triage'))
+		expect(body.noReader.name).toBe("Ada O'Neil")
+		expect(body.noReader.commands[1]).toBe(
+			String.raw`cynapse --db '/tmp/my stores/a.dna' --as local participant register local:ada-o-neil --kind human --name 'Ada O'\''Neil'`,
+		)
+	})
+
+	it('says nothing of it when the reader is registered', async () => {
+		expect(await json((await api()).request('/api/triage'))).not.toHaveProperty('noReader')
+	})
+
+	it('refuses writes while the reader is not registered, naming them', async () => {
+		const app = createApi(createMemoryStore(), { participant: 'ada' })
+		for (const [path, body] of [
+			['/api/answer', { channel: 'x', key: 'k', body: 'yes' }],
+			['/api/channels/x/read', {}],
+		] as const) {
+			const res = await post(app, path, body)
+			expect(res.status).toBe(400)
+			expect(await res.json()).toEqual({
+				error: 'no participant is named "ada"; register it with `cynapse participant register`',
+			})
+		}
+	})
+
+	it('reads and writes as the participant asked for', async () => {
+		const store = await createFixtureStore()
+		await store.append('coord', { author: id('operator'), type: 'coord.message', body: 'hi' })
+		const app = createApi(store, { participant: 'builder' })
+		const ask = await store.append('coord', { author: id('operator'), type: 'sdd.needs-input', body: 'which?' })
+		await store.setState(
+			'coord',
+			{ key: 'which', type: 'needs-input', status: 'open', participant: id('builder'), entryId: ask.id },
+			id('operator'),
+		)
+		const triage = await json(app.request('/api/triage'))
+		expect(triage.needsInput.map((n: { entry: string }) => n.entry)).toEqual([ask.id])
+		const answered = await json(post(app, '/api/answer', { channel: 'coord', key: 'which', body: 'this' }))
+		expect(answered.author).toBe(id('builder'))
+		const decision = await nth(store, 'truss-auth', 5)
+		const ruled = await json(post(app, '/api/rule', { ref: decision, ruling: 'ratify' }))
+		expect(ruled.author).toBe(id('builder'))
 	})
 })

@@ -26,6 +26,8 @@
   with `not_found`; the CLI also takes the one active participant of a name, and fails with
   `ambiguous_address` or `unknown_address` otherwise. Register first with `participant register`.
   `addParticipant` and the `NewParticipant` type are gone, and so are unregistered participants.
-- The viewer reads and writes as the registered participant named `council`.
+- The viewer reads and writes as the registered participant named `council`, or the one
+  `cynapse gui --as <participant>` names. When nobody is registered under that name, Triage says so
+  and shows the commands that register them.
 - Text output shows a participant's name instead of the id, with the id where two active
   participants share the name. `--json` keeps ids.
