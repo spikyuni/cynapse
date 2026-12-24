@@ -92,6 +92,9 @@ someone wrote in, which on DNA is a request for each of them: over a second for 
 messages. Stored on the message, it is one question. A mention is captured only when the writer
 names the participant. cynapse reads no names out of a text.
 
+Only the cursor marks something as read. ADR-0013 also counted a reader's own later reply in the
+thread, which marks messages read that they may not have seen.
+
 ### Identity: DNA mints it, and a key finds it
 
 A channel's id is no longer UUIDv5 of its subject, and a participant's id is no longer UUIDv5 of
@@ -150,6 +153,8 @@ value, `cynapse:removed` (*owner*).
 - The message stays, so its place, its replies and channels that branch from it stay.
 - "Removed" can be told from "never had words".
 - Withdrawing the replacement undoes it, and the text is what it was before.
+
+Retracting an answer brings the wait back that the answer ended.
 
 A retraction also withdraws the message's `awaits`, in the same capture, or the message would go
 on waiting in someone's inbox. Undoing it brings both back.
