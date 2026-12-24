@@ -7,7 +7,9 @@ jobs:
   code:
     uses: repobuddy/.github/.github/workflows/pnpm-verify.yml@v2
     with:
-      os: '["ubuntu-latest"]'
+      os: '["ubuntu-latest", "macos-latest"]'
+      # Installs the `dna` program, which the tests run against, then runs `pnpm verify`.
+      command: verify:ci
       skip-playwright: true
 
   # Secretless: GITHUB_TOKEN for the version PR, npm trusted publishing (OIDC) to

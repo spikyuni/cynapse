@@ -19,7 +19,9 @@ jobs:
     permissions:
       contents: read
     with:
-      os: '["ubuntu-latest"]'
+      os: '["ubuntu-latest", "macos-latest"]'
+      # Installs the `dna` program, which the tests run against, then runs `pnpm verify`.
+      command: verify:ci
       skip-playwright: true
       skip-codecov: true
 
