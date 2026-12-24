@@ -3,7 +3,7 @@ import { short } from '../../core/ids.ts'
 import type { MemberRow, Wait } from '../../core/members.ts'
 import type { Channel as ChannelData, Entry, EntryPoint, StateRecord } from '../../core/model.ts'
 import { EntryLine, EntryLink, Link, Loading, Refs, RefText, Tag, TypeChip } from '../components.tsx'
-import { navigate, Participants, post, useApi, useKeys, useListNav } from '../data.ts'
+import { navigate, Participants, post, useApi, useKeys, useListNav, useName } from '../data.ts'
 import { AnswerBox } from './Triage.tsx'
 
 type Child = { handle: string; title: string; type: string; state: string; anchorEntry?: string }
@@ -99,6 +99,7 @@ function RulingBox(props: { entry: Entry; ruling: 'ratify' | 'override'; onDone:
 }
 
 function Sidebar({ info }: { info: ChannelInfo }) {
+	const name = useName()
 	const open = info.states.filter((s) => s.status === 'open')
 	return (
 		<aside className="side-panel">
@@ -106,7 +107,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 			<div className="table">
 				{info.members.map((m) => (
 					<div key={m.participant} className="tr">
-						<span className={`author kind-${m.kind ?? 'agent'}`}>{m.participant}</span>
+						<span className={`author kind-${m.kind ?? 'agent'}`}>{name(m.participant)}</span>
 						<span className="muted grow">{m.role}</span>
 						<span className="muted" title="cursor: last read entry">
 							{m.cursor ? `@${short(m.cursor)}` : '@—'}
@@ -119,7 +120,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 			{info.waits.length === 0 ? <p className="empty">0 waits</p> : null}
 			{info.waits.map((w) => (
 				<div key={`${w.waiter}-${w.on}-${w.kind}`} className="wait">
-					<span className="author">{w.waiter}</span> → <span className="pill warn">{w.on}</span>{' '}
+					<span className="author">{name(w.waiter)}</span> → <span className="pill warn">{name(w.on)}</span>{' '}
 					<span className="muted">
 						{w.kind}
 						{w.entry ? (
@@ -136,7 +137,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 			{open.map((s) => (
 				<div key={s.key} className="wait">
 					<span className="pill">{s.type}</span> {s.key}
-					{s.participant ? <span className="muted"> · {s.participant}</span> : null}
+					{s.participant ? <span className="muted"> · {name(s.participant)}</span> : null}
 				</div>
 			))}
 			{info.pinned.length ? (
@@ -169,7 +170,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 export function Channel(props: { handle: string; entry?: string; side?: string }) {
 	const base = `/api/channels/${encodeURIComponent(props.handle)}`
 	const { data: info, error } = useApi<ChannelInfo>(base)
-	const { council } = useContext(Participants)
+	const { council, name } = useContext(Participants)
 	const [view, setView] = useState<string>('')
 	const [types, setTypes] = useState<string[]>([])
 	const [tag, setTag] = useState<string>()
@@ -392,7 +393,7 @@ export function Channel(props: { handle: string; entry?: string; side?: string }
 											</Link>
 											{ruling ? (
 												<span className="ruling">
-													<TypeChip type={ruling.type} /> by {ruling.author} in{' '}
+													<TypeChip type={ruling.type} /> by {name(ruling.author)} in{' '}
 													<EntryLink handle={entry.channel} id={ruling.id} />
 													{ruling.body ? <>: {ruling.body}</> : null}
 												</span>

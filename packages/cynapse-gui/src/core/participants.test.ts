@@ -3,7 +3,7 @@ import { ActionError, answer } from './actions.ts'
 import { createFixtureStore } from './fixture.ts'
 import { hierarchy } from './hierarchy.ts'
 import { createMemoryStore, id } from './memory-store.ts'
-import { councilId, findParticipant } from './participants.ts'
+import { councilId, findParticipant, participantNames } from './participants.ts'
 import { triage } from './triage.ts'
 
 async function register(store: ReturnType<typeof createMemoryStore>, name: string, key = name) {
@@ -51,5 +51,21 @@ describe('the memory store', () => {
 		await expect(store.append('c', { author: 'ann', type: 't' })).rejects.toMatchObject({ code: 'not_found' })
 		await expect(store.unread('ann')).rejects.toMatchObject({ code: 'not_found' })
 		expect(await store.participants()).toEqual([])
+	})
+})
+
+describe('participantNames', () => {
+	it('names a participant, with the id where two active ones share the name', async () => {
+		const store = createMemoryStore()
+		const ann = await register(store, 'ann')
+		const bob = await register(store, 'bob')
+		expect(participantNames(await store.participants())(ann.id)).toBe('ann')
+		const other = await register(store, 'ann', 'ann-2')
+		const name = participantNames(await store.participants())
+		expect([name(ann.id), name(other.id), name(bob.id)]).toEqual([`ann (${ann.id})`, `ann (${other.id})`, 'bob'])
+	})
+
+	it('leaves anything else as it is, such as a channel handle that is waiting', () => {
+		expect(participantNames([])('arb-auth')).toBe('arb-auth')
 	})
 })

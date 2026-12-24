@@ -2,7 +2,7 @@ import type { MouseEvent, ReactNode } from 'react'
 import { ENTRY_ID, short } from '../core/ids.ts'
 import type { Entry } from '../core/model.ts'
 import { linkRef, splitRefs } from '../core/refs.ts'
-import { navigate } from './data.ts'
+import { navigate, useName } from './data.ts'
 import { type Route, routeHref } from './route.ts'
 
 export function Link(props: { to: Route | string; children: ReactNode; className?: string; title?: string }) {
@@ -126,11 +126,12 @@ export function EntryLine(props: {
 	children?: ReactNode
 }) {
 	const { entry } = props
+	const name = useName()
 	return (
 		<div className="entry" data-selected={props.selected} id={`e-${entry.id}`}>
 			<div className="entry-head">
 				<EntryLink className="seq" handle={entry.channel} id={entry.id} bare={!props.showChannel} />
-				<span className="author">{entry.author}</span>
+				<span className="author">{name(entry.author)}</span>
 				<TypeChip type={entry.type} />
 				{entry.parent ? (
 					<span className="muted" title={entry.parent}>

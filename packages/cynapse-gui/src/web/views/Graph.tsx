@@ -3,7 +3,7 @@ import type { GraphNode, MissionGraph } from '../../core/graph.ts'
 import { short } from '../../core/ids.ts'
 import type { Channel, Entry } from '../../core/model.ts'
 import { EntryLink, Link, Loading, RefText } from '../components.tsx'
-import { navigate, useApi, useKeys, useListNav } from '../data.ts'
+import { navigate, useApi, useKeys, useListNav, useName } from '../data.ts'
 
 const W = 200
 const H = 70
@@ -28,6 +28,7 @@ function layout(nodes: GraphNode[]) {
 }
 
 export function Graph(props: { handle: string; at?: string }) {
+	const name = useName()
 	const at = props.at ? `?at=${props.at}` : ''
 	const { data, error } = useApi<MissionGraph>(`/api/graph/${encodeURIComponent(props.handle)}${at}`)
 	const { data: graphs } = useApi<Channel[]>('/api/channels?type=sdd.mission-graph')
@@ -136,7 +137,8 @@ export function Graph(props: { handle: string; at?: string }) {
 			{current ? (
 				<p className="step-note">
 					<EntryLink className="seq" handle={props.handle} id={current.id} bare />{' '}
-					<span className="author">{current.author}</span> <code>{current.type}</code> <RefText text={current.body} />
+					<span className="author">{name(current.author)}</span> <code>{current.type}</code>{' '}
+					<RefText text={current.body} />
 				</p>
 			) : null}
 			<div className="legend">

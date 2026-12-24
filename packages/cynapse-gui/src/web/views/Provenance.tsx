@@ -3,9 +3,10 @@ import { short } from '../../core/ids.ts'
 import type { Entry } from '../../core/model.ts'
 import type { Provenance as ProvenanceData } from '../../core/provenance.ts'
 import { Empty, EntryLine, Link, Loading, TypeChip } from '../components.tsx'
-import { navigate, useApi, useListNav } from '../data.ts'
+import { navigate, useApi, useListNav, useName } from '../data.ts'
 
 export function Provenance(props: { entry: string }) {
+	const name = useName()
 	const { data, error } = useApi<ProvenanceData>(`/api/provenance/${props.entry}`)
 	const flat: Entry[] = useMemo(
 		() =>
@@ -66,7 +67,7 @@ export function Provenance(props: { entry: string }) {
 							<Link className="seq" to={{ view: 'channel', handle: data.arbitration.handle }}>
 								{data.arbitration.handle}
 							</Link>{' '}
-							— electorate {data.arbitration.members.map((m) => m.participant).join(', ')}
+							— electorate {data.arbitration.members.map((m) => name(m.participant)).join(', ')}
 						</p>
 						{data.transcript.map((e) => (
 							<EntryLine key={e.id} entry={e} selected={sel === e.id} showChannel idRefs={data.idRefs} />

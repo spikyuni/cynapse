@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { short } from '../../core/ids.ts'
 import type { Triage as TriageData } from '../../core/triage.ts'
 import { Empty, EntryLink, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
-import { navigate, post, useApi, useKeys, useListNav } from '../data.ts'
+import { navigate, post, useApi, useKeys, useListNav, useName } from '../data.ts'
 import type { Route } from '../route.ts'
 
 type Item = { key: string; route: Route }
@@ -56,6 +56,7 @@ export function AnswerBox(props: { channel: string; stateKey: string; options?: 
 }
 
 export function Triage() {
+	const name = useName()
 	const { data, error } = useApi<TriageData>('/api/triage')
 	const [answering, setAnswering] = useState<string>()
 	const items: Item[] = useMemo(
@@ -110,7 +111,7 @@ export function Triage() {
 									{n.handle}
 									{short(n.entry)}
 								</Link>
-								<span className="author">{n.author}</span>
+								<span className="author">{name(n.author)}</span>
 								<TypeChip type={n.type} />
 								<span className="muted grow">{time(n.createdAt)}</span>
 								<span className="muted">{n.title}</span>

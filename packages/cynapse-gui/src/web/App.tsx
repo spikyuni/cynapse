@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Channel as ChannelData, Entry, EntryPoint } from '../core/model.ts'
+import type { Channel as ChannelData, Entry, EntryPoint, Participant } from '../core/model.ts'
+import { participantNames } from '../core/participants.ts'
 import type { Triage as TriageData } from '../core/triage.ts'
 import { Link, Loading } from './components.tsx'
 import { isTyping, navigate, Participants, useApi } from './data.ts'
@@ -68,7 +69,8 @@ export function App() {
 	const { data: current } = useApi<{ anchor?: EntryPoint }>(
 		route.view === 'channel' ? `/api/channels/${encodeURIComponent(route.handle)}` : undefined,
 	)
-	const { data: who } = useApi<{ council?: string }>('/api/participants')
+	const { data: who } = useApi<{ council?: string; items: Participant[] }>('/api/participants')
+	const name = useMemo(() => participantNames(who?.items ?? []), [who])
 	const graph = graphs?.[0]?.handle
 	const keymap = useMemo(() => createKeymap(CHORDS), [])
 
@@ -102,7 +104,7 @@ export function App() {
 	const hands = triage ? triage.needsInput.length + triage.arbitrations.length : 0
 	const unread = triage ? triage.unread.reduce((n, u) => n + u.count, 0) : 0
 	return (
-		<Participants.Provider value={{ council: who?.council }}>
+		<Participants.Provider value={{ council: who?.council, name }}>
 			<div className="app">
 				<nav className="nav">
 					<span className="brand">◉ cynapse</span>

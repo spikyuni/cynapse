@@ -22,3 +22,16 @@ export async function councilId(store: Store, name: string = COUNCIL): Promise<s
 	}
 	return found.id
 }
+
+/**
+ * What the UI calls a participant: its name, with its id where two active participants share
+ * it. Anything that is not a participant's id, such as a channel handle, is left as it is.
+ */
+export function participantNames(participants: Participant[]): (id: string) => string {
+	return (id) => {
+		const found = participants.find((p) => p.id === id)
+		if (!found) return id
+		const namesakes = participants.filter((p) => p.status === 'active' && p.name === found.name)
+		return namesakes.length > 1 ? `${found.name} (${id})` : found.name
+	}
+}
