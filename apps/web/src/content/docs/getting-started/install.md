@@ -18,9 +18,8 @@ with the next release. Until then, [run from source](#run-from-source).
   curl -fsSL https://cyberuni.github.io/dna/install.sh | sh
   ```
 
-  **DNA has no release yet,** so this script has nothing to install. Until it does, build
-  `dna` from its [repository](https://github.com/cyberuni/dna), then put it on the `PATH`
-  or name it in `$DNA_PROGRAM`. `dna update` keeps an installed one current.
+  It installs `dna` into `~/.local/bin`, so have that on the `PATH`, or name the program in
+  `$DNA_PROGRAM`. `dna update` keeps an installed one current.
 - A local filesystem for the store. Every process that shares a store runs on the same
   machine ([Guarantees](/cynapse/concepts/guarantees/#concurrency)).
 
