@@ -14,7 +14,9 @@ Each entry gives the evidence and a recommendation. Severity: **high** blocks a 
 expensive to undo; **med** causes drift; **low** is bookkeeping. **Closed** entries keep their label
 and say what settled them.
 
-Rechecked on 2026-12-23 against cyberfleet ADR-0029 and ADR-0030 and its ship-crew plan.
+Rechecked on 2026-12-23 against cyberfleet ADR-0029 and ADR-0030 and its ship-crew plan, and on
+2026-12-24 against the build on DNA (ADR-0015, branch `feat/on-dna`, not released). [What the
+rebuild changes](#rebuild) lists the entries it touches. Entries below still describe 0.1.0.
 
 Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 
@@ -27,9 +29,9 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 | [I3](#i3) | low | Project address key: cynapse has no project concept; civitas 0004 still says it does |
 | [I4](#i4) | med | `--wake` and `--membership fixed` are stored and never acted on |
 | [I5](#i5) | low | Who owns waiting: cyberlegion `mail await` or `cynapse entry wait` |
-| [I6](#i6) | high | `0.1.0` is declared a frozen contract while three breaking changes are queued |
-| [I7](#i7) | low | `cynapse.awaiting-reply` is a listed contract type that no code defines |
-| [I8](#i8) | high | `parent`, `subject` and `kind` each name two things |
+| [I6](#i6) | closes with 0.2.0 | `0.1.0` is declared a frozen contract while three breaking changes are queued |
+| [I7](#i7) | closes with 0.2.0 | `cynapse.awaiting-reply` is a listed contract type that no code defines |
+| [I8](#i8) | closes with 0.2.0 | `parent`, `subject` and `kind` each name two things |
 | [I9](#i9) | med | Org and repo drift: `spikyuni/cynapse` versus `cyberuni/cynapse` |
 | [I10](#i10) | low | Status text is stale in four places |
 | [I11](#i11) | med | "Ledger", "combat log" and "mail" mean different things in different repos |
@@ -55,12 +57,31 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 | [M10](#m10) | low | `search` is not in the CLI; no edit-an-entry |
 | [M11](#m11) | high | Several sessions acting as one handle are undefined |
 | [M12](#m12) | med | No design for the hub, offline writers or access control |
-| [M13](#m13) | med | No mention concept, though cyberfleet relies on `@handle` to ping |
+| [M13](#m13) | closes with 0.2.0 | No mention concept, though cyberfleet relies on `@handle` to ping |
 | [M14](#m14) | med | The plugin ships no skills; `init-cynapse` is unbuilt |
 | [M15](#m15) | med | No behavioral spec, control-flow graph or scenario suite exists |
-| [M16](#m16) | med | No path to import existing cyberlegion mail |
+| [M16](#m16) | closed | No path to import existing cyberlegion mail |
 | [M17](#m17) | high | No confidentiality model for sensitive channels |
 | [M18](#m18) | closed | Folded into M2 |
+
+## <a id="rebuild"></a>What the rebuild changes
+
+| Label | On DNA |
+| --- | --- |
+| I6 | One breaking release, 0.2.0. cyberlegion's `^0.1.0` leaves it out |
+| I7 | A pending answer is the field `awaits` of an entry, listed by `awaiting`. The state record kind goes |
+| I8 | Renamed: `anchor` for a branch, `participant` and `type` on a state record |
+| I12 | Partly. A wait ends for one participant, when they answer or mark it handled. The read cursor still only moves forward |
+| I13 | Smaller. Retracting is undoable, and DNA records who did it. An erase still removes a decision's words, by anyone |
+| M1 | Partly. A reply is found in any channel. Waiting for anything at all is still not there, though DNA can do it |
+| M4 | A claim that runs out was tried on DNA and works. cynapse has no command for it yet |
+| M9 | `dna copy` and `dna check` back a store up and check it. Retention is still unused |
+| M10 | Editing is built. `search` is still not a command |
+| M11 | Unchanged: sessions that act as one participant share one cursor |
+| M12 | Waits for DNA's design for sharing between machines |
+| M13 | Built: `mentions` on an entry. A mentioned participant follows the thread, also in a channel they are not in |
+| M16 | Nothing is imported. The owner ruled this for cynapse's own old store |
+| M17 | Unchanged. The store is one file that DNA lets only its user open |
 
 ---
 
@@ -390,11 +411,11 @@ Folded into [M2](#m2).
 
 ## Suggested order
 
-1. **I6, I8, I4, M8**: one breaking release (async, renames, dead traits, error codes) so neighbours adapt once.
-2. **I2, I3, I9, I21**: one docs pass fixing AGENTS.md, ADR status lines, terms and links.
-3. **I17, I15, M3**: the identity contract (environment, registrars, strict `--as`).
-4. **M13, M2, M5, M7** (`cynapse.published` only), then **M1**: the pieces cyberfleet needs to call cynapse directly.
-5. **M11, M17, I13**: shared handles and the confidentiality decision; each needs an ADR before code.
-6. **M15**: write the behavioral nodes as each of the above lands.
+1. **The rebuild on DNA**, released as 0.2.0. It closes I6, I7, I8 and M13. I4 and M8 should land with it.
+2. **I17, I15, M3**: the identity contract. The build already refuses names nobody registered (F8 of its review).
+3. **M15**: the behavioral nodes, now that the store they describe is settled.
+4. **M2, M5, M7** (`cynapse.published` only), then the rest of **M1**: what cyberfleet needs to call cynapse directly.
+5. **I2, I3, I9, I21**: one docs pass over terms and links.
+6. **M11, M17, I13**: shared handles and confidentiality. Each needs a decision before code.
 
 Deferred until a consumer needs them: **M4**, and guide and compose in **M7**.
