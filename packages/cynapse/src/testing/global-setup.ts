@@ -3,11 +3,18 @@
  * services listed under `$XDG_DATA_HOME/dna`. The services that tests start are stopped
  * when the run ends.
  */
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { INSTALL_DNA } from '../store/network.js'
 
 export default function setup(): () => void {
+	// The tests run against a real `dna`. Without one the run fails here, rather than skipping.
+	const program = process.env.DNA_PROGRAM ?? 'dna'
+	if (spawnSync(program, ['--version']).error) {
+		throw new Error(`these tests need the dna program, and \`${program}\` was not found: ${INSTALL_DNA}`)
+	}
 	const data = mkdtempSync(join(tmpdir(), 'cynapse-dna-data-'))
 	process.env.XDG_DATA_HOME = data
 	process.env.CYNAPSE_HOME = join(data, 'cynapse')
