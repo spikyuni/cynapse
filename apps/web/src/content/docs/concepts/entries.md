@@ -4,9 +4,8 @@ description: "One item in a channel: its identity, threads, awaited replies, pay
 ---
 
 An **entry** is one item in a [channel](/cynapse/concepts/channels/): a message, an event,
-a decision, an answer.
-Its author or anyone else can change its body with `entry edit`, and the entry says who did. An entry is something a participant wrote; cynapse writes none of
-its own.
+a decision, an answer. An entry is something a participant wrote; cynapse writes none of
+its own. Anyone can change its body with `entry edit`, and the entry says who did and when.
 
 ## Identity
 
