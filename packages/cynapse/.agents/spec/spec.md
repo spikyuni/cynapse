@@ -50,7 +50,7 @@ needed. Participants, channels and entries are all datums in it. It runs on Linu
 | Work channel | A channel keyed by a unit of work (issue, PR, task, mission). Has members and no owner. |
 | Anchor | The entry in another channel that a child channel branches from. |
 | Read cursor | Per reader, per channel: the last entry that reader has read. Only moves forward. |
-| Wait | An entry waits for a participant until they answer it or mark it handled. |
+| Wait | An entry waits for a participant until they answer it or mark it handled. Retracting the answer starts the wait again. |
 | Follower | A participant whom a reply reaches although they are not a member of the channel. |
 | Retract | Hide an entry's words. Its place and replies stay, and it can be undone. |
 | Erase | Remove an entry's words for good, in every version. |
@@ -147,7 +147,7 @@ Stakeholders who do not invoke it: the person reading GitHub who must not see ra
 Not drawn. The CFG for each node is written with the node ([M15](./review.md#m15)). The flows that
 carry most risk, to draw first:
 
-1. **Append**: `key` given? same content returns the stored entry; different content `id_conflict`; the entry it answers was deleted is refused; an awaited participant's answer ends their wait.
+1. **Append**: `key` given? same content returns the stored entry; different content `id_conflict`; the entry it answers was deleted is refused; an awaited participant's answer ends their wait, until that answer is retracted.
 2. **Send**: resolve name; one active match proceeds; several `ambiguous_address` (exit 4, candidates in `--json`); none `unknown_address` (exit 5); never creates a participant.
 3. **Delete**: retract replaces the words and ends the waits; already retracted is a no-op; an edit that crosses it is refused; erase removes every version and says what is left.
 4. **Unread**: entries after the cursor in member channels, and entries that name the reader as a follower elsewhere, without their own and without deleted ones.
@@ -169,8 +169,8 @@ once `0.1.0` is the public contract (ADR-0013 item 6).
 
 **Public surface rule.** A runtime codes against `Store` and the exported functions, never against
 `DnaStore`. The CLI's `--json` shapes equal the library's return shapes. Changing the `Store`
-interface, the JSON shapes or the `cynapse.*` entry types is a breaking change (ADR-0013).
-0.2.0 breaks all three once: async `Store` (#71), renamed terms (#72) and no `cynapse.*` entries. Regrouped verbs (#75) are still queued.
+interface, the JSON shapes or the meaning of a reserved `cynapse.*` name is a breaking change (ADR-0013).
+0.2.0 breaks them once: async `Store` (#71), renamed terms (#72), DNA's ids, and no `cynapse.*` log entries. Regrouped verbs (#75) are still queued.
 See [I6](./review.md#i6), [I8](./review.md#i8), [M8](./review.md#m8).
 
 ## Decisions that are expensive to undo
