@@ -3,7 +3,16 @@ import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import { renderRef } from '../refs.js'
 import type { AppendInput, EntryQuery, Store } from '../store/types.js'
-import { actorId, collect, parseInteger, parseJson, participantIds, readBodyFile, withStore } from './context.js'
+import {
+	actorId,
+	collect,
+	namesOf,
+	parseInteger,
+	parseJson,
+	participantIds,
+	readBodyFile,
+	withStore,
+} from './context.js'
 import { entryDetail, entryLine } from './render.js'
 
 export function registerEntry(program: Command): void {
@@ -77,7 +86,8 @@ export function registerEntry(program: Command): void {
 					...(opts.unread ? { unreadFor: await actorId(store, command) } : {}),
 				})
 				if (!entries.length) return printEmpty(opts.unread ? 'unread entries' : 'entries')
-				output({ count: entries.length, items: entries }, () => entries.map(entryLine).join('\n'))
+				const name = await namesOf(store)
+				output({ count: entries.length, items: entries }, () => entries.map((e) => entryLine(e, name)).join('\n'))
 			})
 		})
 
@@ -88,7 +98,8 @@ export function registerEntry(program: Command): void {
 			await withStore(command, async (store) => {
 				const found = await store.entry(id)
 				if (!found) throw new CynapseError(`no entry found for "${id}"`, { code: 'not_found' })
-				output({ ...found, links: found.refs.map(renderRef) }, () => entryDetail(found))
+				const name = await namesOf(store)
+				output({ ...found, links: found.refs.map(renderRef) }, () => entryDetail(found, name))
 			})
 		})
 
@@ -155,7 +166,8 @@ export function registerEntry(program: Command): void {
 			await withStore(command, async (store) => {
 				const waiter = await actorId(store, command)
 				const reply = await store.wait(id, { as: waiter, timeoutMs: seconds * 1000 })
-				output(reply, () => entryDetail(reply))
+				const name = await namesOf(store)
+				output(reply, () => entryDetail(reply, name))
 			})
 		})
 }

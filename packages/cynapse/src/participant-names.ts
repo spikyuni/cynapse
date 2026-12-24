@@ -3,6 +3,24 @@
 import { CynapseError, EXIT_AMBIGUOUS_ADDRESS, EXIT_UNKNOWN_ADDRESS } from './cli-error.js'
 import type { Participant } from './store/types.js'
 
+/** What text output calls a participant, given its id. */
+export type ParticipantNames = (id: string) => string
+
+/** A participant's name, with its id where two active participants share that name (#82). */
+export function participantNames(participants: Participant[]): ParticipantNames {
+	const byId = new Map(participants.map((p) => [p.id, p]))
+	const active = new Map<string, number>()
+	for (const { name, status } of participants) {
+		if (status === 'active') active.set(name, (active.get(name) ?? 0) + 1)
+	}
+	return (id) => {
+		const participant = byId.get(id)
+		if (!participant) return id
+		const { name } = participant
+		return (active.get(name) ?? 0) > 1 ? `${name} (${id})` : name
+	}
+}
+
 export function unknownAddress(name: string, among = ''): CynapseError {
 	return new CynapseError(`no active participant${among} is named "${name}"`, {
 		code: 'unknown_address',

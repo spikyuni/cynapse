@@ -16,7 +16,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Datum, Member as DnaMember, Fact, FieldState, NewDatum, Unless } from '@cyberuni/dna'
 import { channelKey, type SubjectId } from '../channel-key.js'
 import { CynapseError, EXIT_TIMEOUT } from '../cli-error.js'
-import { ambiguousAddress, unknownAddress } from '../participant-names.js'
+import { ambiguousAddress, participantNames, unknownAddress } from '../participant-names.js'
 import { ASKED, type Id, isRefusal, Network, type NetworkOptions, type Words } from './network.js'
 import type {
 	AppendInput,
@@ -1012,13 +1012,10 @@ export class DnaStore implements Store {
 			})
 		}
 		if (record.owner !== author) {
-			const owner = await this.#requireParticipant(record.owner as Id)
-			throw new CynapseError(
-				`only the channel's owner, ${owner.name} (${owner.id}), may add or remove ${HANDLED_TAG}`,
-				{
-					code: 'not_owner',
-				},
-			)
+			const owner = participantNames(await this.#loadParticipants())(record.owner as Id)
+			throw new CynapseError(`only the channel's owner, ${owner}, may add or remove ${HANDLED_TAG}`, {
+				code: 'not_owner',
+			})
 		}
 		return record.owner
 	}

@@ -139,7 +139,7 @@ describe('cynapse channel, keyed by subject', () => {
 		})
 		expect((await createRepo()).id).toBe(created.id)
 		expect((await json('channel', 'list', '--kind', 'address', '--type', 'cynapse.repo')).count).toBe(1)
-		expect(await cli('channel', 'show', 'gh:spikyuni/cynapse')).toContain(`address of ${ids.unional}`)
+		expect(await cli('channel', 'show', 'gh:spikyuni/cynapse')).toContain('address of unional')
 	})
 
 	it('defaults to a work channel keyed by its subject', async () => {
@@ -320,7 +320,7 @@ describe('cynapse entry', () => {
 		expect(timedOut).toMatchObject({ code: 'timeout', exitCode: EXIT_TIMEOUT })
 		const reply = await note('bob', 'yes', '--parent', question.id)
 		expect(await json(...wait)).toMatchObject({ id: reply.id, author: ids.bob, body: 'yes' })
-		expect(await cli(...wait)).toContain(`${reply.id}  note  by ${ids.bob}`)
+		expect(await cli(...wait)).toContain(`${reply.id}  note  by bob`)
 	})
 
 	it('rejects a --timeout that is not a number of seconds', async () => {
@@ -628,7 +628,7 @@ describe('cynapse entry delete and channel delete', () => {
 			count: 1,
 			items: [{ id: sent.id }],
 		})
-		expect(await cli('entry', 'list', 'auth', '--include-deleted')).toContain(`(retracted by ${ids.bob})`)
+		expect(await cli('entry', 'list', 'auth', '--include-deleted')).toContain('(retracted by bob)')
 
 		await cli('--as', 'bob', 'entry', 'restore', sent.id)
 		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: 'secret', tags: ['x.t'], data: {} })

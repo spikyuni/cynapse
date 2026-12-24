@@ -3,7 +3,7 @@ import type { SubjectId } from '../channel-key.js'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { ChannelKind } from '../store/types.js'
-import { actorId, collect, optionalActor, participantId, participantIds, withStore } from './context.js'
+import { actorId, collect, namesOf, optionalActor, participantId, participantIds, withStore } from './context.js'
 import { briefing, channelLine, subjectText, treeLines } from './render.js'
 
 export function registerChannel(program: Command): void {
@@ -84,7 +84,8 @@ export function registerChannel(program: Command): void {
 			await withStore(command, async (store) => {
 				const as = optionalActor(command)
 				const brief = await store.brief(ref, { as: as === undefined ? undefined : await participantId(store, as) })
-				output(brief, () => briefing(brief))
+				const name = await namesOf(store)
+				output(brief, () => briefing(brief, name))
 			})
 		})
 
@@ -183,8 +184,10 @@ export function registerChannel(program: Command): void {
 		.action(async (ref: string, owner: string, _opts, command: Command) => {
 			await withStore(command, async (store) => {
 				const author = await actorId(store, command)
-				const updated = await store.setOwner(ref, await participantId(store, owner), author)
-				output(updated, () => `${updated.handle} is now owned by ${owner}`)
+				const to = await participantId(store, owner)
+				const updated = await store.setOwner(ref, to, author)
+				const name = await namesOf(store)
+				output(updated, () => `${updated.handle} is now owned by ${name(to)}`)
 			})
 		})
 

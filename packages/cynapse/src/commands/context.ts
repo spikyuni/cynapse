@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
-import { ambiguousAddress, unknownAddress } from '../participant-names.js'
+import { ambiguousAddress, type ParticipantNames, participantNames, unknownAddress } from '../participant-names.js'
 import { openStore } from '../store/open.js'
 import type { Store } from '../store/types.js'
 
@@ -44,6 +44,11 @@ function actor(command: Command): string {
 /** `--as` when given, without requiring it. */
 export function optionalActor(command: Command): string | undefined {
 	return globals(command).as ?? process.env.CYNAPSE_PARTICIPANT
+}
+
+/** What text output calls the participants of this store. Read it after writing. */
+export async function namesOf(store: Store): Promise<ParticipantNames> {
+	return participantNames(await store.participants())
 }
 
 /**

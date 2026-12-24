@@ -2,7 +2,7 @@ import { type Command, Option } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { StateStatus } from '../store/types.js'
-import { actorId, collect, participantId, withStore } from './context.js'
+import { actorId, collect, namesOf, participantId, withStore } from './context.js'
 import { entryLine, stateLine } from './render.js'
 
 export function registerRead(program: Command): void {
@@ -14,8 +14,9 @@ export function registerRead(program: Command): void {
 			await withStore(command, async (store) => {
 				const participant = await actorId(store, command)
 				const member = await store.markRead(ref, participant, opts.to)
+				const name = await namesOf(store)
 				output(member, () =>
-					member.cursor ? `${participant} has read ${ref} up to ${member.cursor}` : `${ref} has nothing to read`,
+					member.cursor ? `${name(participant)} has read ${ref} up to ${member.cursor}` : `${ref} has nothing to read`,
 				)
 			})
 		})
@@ -44,7 +45,8 @@ export function registerRead(program: Command): void {
 				const participant = await actorId(store, command)
 				const entries = await store.awaiting(participant)
 				if (!entries.length) return printEmpty('awaiting entries')
-				output({ count: entries.length, items: entries }, () => entries.map(entryLine).join('\n'))
+				const name = await namesOf(store)
+				output({ count: entries.length, items: entries }, () => entries.map((e) => entryLine(e, name)).join('\n'))
 			})
 		})
 }
@@ -119,8 +121,9 @@ export function registerState(program: Command): void {
 				if (!records.length) return printEmpty('state records')
 				const channels = await store.listChannels({ includeDeleted: true })
 				const handles = new Map(channels.map((c) => [c.id, c.handle]))
+				const name = await namesOf(store)
 				output({ count: records.length, items: records }, () =>
-					records.map((r) => stateLine(r, handles.get(r.channelId))).join('\n'),
+					records.map((r) => stateLine(r, name, handles.get(r.channelId))).join('\n'),
 				)
 			})
 		})
@@ -152,7 +155,8 @@ export function registerState(program: Command): void {
 				const given = opts.participant ?? opts.subject
 				const participant = given === undefined ? undefined : await participantId(store, given)
 				const record = await store.setState(ref, { key, type, status, participant, entryId: opts.entry, value }, author)
-				output(record, () => stateLine(record, ref))
+				const name = await namesOf(store)
+				output(record, () => stateLine(record, name, ref))
 			})
 		})
 

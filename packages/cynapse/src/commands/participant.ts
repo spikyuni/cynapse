@@ -2,7 +2,7 @@ import type { Command } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { ParticipantKind, ParticipantStatus } from '../store/types.js'
-import { actorId, collect, participantId, withStore } from './context.js'
+import { actorId, collect, namesOf, participantId, withStore } from './context.js'
 import { participantLine } from './render.js'
 
 const KINDS: readonly ParticipantKind[] = ['agent', 'human', 'service']
@@ -22,9 +22,10 @@ export function registerParticipant(program: Command): void {
 			await withStore(command, async (store) => {
 				const registeredBy = opts.self ? undefined : await actorId(store, command)
 				const registered = await store.registerParticipant({ key, kind, name: opts.name, registeredBy })
+				const shown = await namesOf(store)
 				output(
 					registered,
-					() => `registered ${participantLine(registered.participant)}  address ${registered.channel.handle}`,
+					() => `registered ${participantLine(registered.participant, shown)}  address ${registered.channel.handle}`,
 				)
 			})
 		})
@@ -36,7 +37,8 @@ export function registerParticipant(program: Command): void {
 			await withStore(command, async (store) => {
 				const author = await actorId(store, command)
 				const retired = await store.retireParticipant(await participantId(store, id), author)
-				output(retired, () => `retired ${participantLine(retired)}`)
+				const shown = await namesOf(store)
+				output(retired, () => `retired ${participantLine(retired, shown)}`)
 			})
 		})
 
@@ -47,7 +49,8 @@ export function registerParticipant(program: Command): void {
 			await withStore(command, async (store) => {
 				const author = await actorId(store, command)
 				const renamed = await store.renameParticipant(await participantId(store, id), name, author)
-				output(renamed, () => `renamed ${participantLine(renamed)}`)
+				const shown = await namesOf(store)
+				output(renamed, () => `renamed ${participantLine(renamed, shown)}`)
 			})
 		})
 
@@ -61,10 +64,11 @@ export function registerParticipant(program: Command): void {
 			const kinds = ((opts.kind ?? []) as string[]).map(parseKind)
 			await withStore(command, async (store) => {
 				const resolved = await store.resolveAddress(name, { kinds })
+				const shown = await namesOf(store)
 				output(
 					resolved,
 					() =>
-						`${participantLine(resolved.participant)}${resolved.channel ? `  address ${resolved.channel.handle}` : ''}`,
+						`${participantLine(resolved.participant, shown)}${resolved.channel ? `  address ${resolved.channel.handle}` : ''}`,
 				)
 			})
 		})
@@ -82,7 +86,8 @@ export function registerParticipant(program: Command): void {
 				const registeredBy = opts.registeredBy && (await participantId(store, opts.registeredBy))
 				const items = await store.participants({ status: opts.status, registeredBy })
 				if (!items.length) return printEmpty('participants')
-				output({ count: items.length, items }, () => items.map(participantLine).join('\n'))
+				const shown = await namesOf(store)
+				output({ count: items.length, items }, () => items.map((p) => participantLine(p, shown)).join('\n'))
 			})
 		})
 }
