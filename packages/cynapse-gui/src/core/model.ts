@@ -12,7 +12,6 @@ export type {
 	EntryQuery,
 	ListChannelsQuery,
 	Member,
-	NewParticipant,
 	Participant,
 	SearchQuery,
 	SetStateInput,
@@ -44,5 +43,5 @@ export type Store = Pick<
 	| 'setState'
 >
 
-/** The participant id the Council reads and writes as. */
+/** The name of the participant the Council reads and writes as. */
 export const COUNCIL = 'council'

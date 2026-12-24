@@ -66,8 +66,18 @@ describe(seed.name, () => {
 		)
 	})
 
+	it('registers everyone who acts in it, so each resolves by name', async () => {
+		const people = await store.participants()
+		for (const name of ['council', 'sdd-conductor', 'pod-store', 'git-watch']) {
+			expect((await store.resolveAddress(name)).channel?.owner).toBeDefined()
+		}
+		const ids = new Set(people.map((p) => p.id))
+		expect((await store.search()).filter((e) => !ids.has(e.author))).toEqual([])
+	})
+
 	it('leaves decisions pending and items unread for the Council', async () => {
-		const open = await store.states({ type: 'needs-input', status: 'open', participant: 'council' })
+		const council = (await store.resolveAddress('council')).participant.id
+		const open = await store.states({ type: 'needs-input', status: 'open', participant: council })
 		const handles = await Promise.all(open.map(async (s) => (await store.getChannel(s.channelId))?.handle))
 		expect(handles.sort()).toEqual(['m-channel-ids', 'truss-pagination-arb-2'])
 		expect(summary.councilUnread).toBeGreaterThan(0)

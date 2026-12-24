@@ -3,6 +3,7 @@ import { nth } from '../testing/nth.ts'
 import { ActionError, answer, ruleOnDecision, rulings } from './actions.ts'
 import { createFixtureStore } from './fixture.ts'
 import { short } from './ids.ts'
+import { id } from './memory-store.ts'
 import { triage } from './triage.ts'
 
 const RULINGS = ['truss.ratify', 'truss.override']
@@ -18,8 +19,8 @@ describe('answer', () => {
 		const store = await createFixtureStore()
 		const asked = await nth(store, 'arb-auth-expiry', 3)
 		const entry = await answer(store, { channel: 'arb-auth-expiry', key: 'escalation', body: '15 minutes.' })
-		expect(entry).toMatchObject({ type: 'council.answer', author: 'council', parent: asked })
-		expect((await triage(store, 'council')).needsInput.map((n) => n.handle)).toEqual(['m-token-refresh'])
+		expect(entry).toMatchObject({ type: 'council.answer', author: id('council'), parent: asked })
+		expect((await triage(store, id('council'))).needsInput.map((n) => n.handle)).toEqual(['m-token-refresh'])
 	})
 
 	it('records a picked option as the choice', async () => {
@@ -43,7 +44,12 @@ describe('ruleOnDecision', () => {
 	it('ratifies a decision as a reply in its channel', async () => {
 		const { store, decision } = await world()
 		const entry = await ruleOnDecision(store, { ref: decision, ruling: 'ratify' })
-		expect(entry).toMatchObject({ type: 'truss.ratify', channel: 'truss-auth', parent: decision, author: 'council' })
+		expect(entry).toMatchObject({
+			type: 'truss.ratify',
+			channel: 'truss-auth',
+			parent: decision,
+			author: id('council'),
+		})
 	})
 
 	it('overrides a decision with the Council outcome', async () => {
@@ -101,7 +107,7 @@ describe('ruleOnDecision', () => {
 
 	it('refuses to rule on a retracted decision', async () => {
 		const { store, decision } = await world()
-		await store.retractEntry(decision, 'spec-writer')
+		await store.retractEntry(decision, id('spec-writer'))
 		await expect(ruleOnDecision(store, { ref: decision, ruling: 'ratify' })).rejects.toThrow(/was deleted/)
 	})
 })
@@ -111,7 +117,7 @@ describe('rulings', () => {
 		const { store, decision } = await world()
 		const ruling = await ruleOnDecision(store, { ref: decision, ruling: 'override', body: 'Exempt legacy.' })
 		expect(await rulings(store, 'truss-auth')).toEqual({
-			[decision]: { id: ruling.id, type: 'truss.override', author: 'council', body: 'Exempt legacy.' },
+			[decision]: { id: ruling.id, type: 'truss.override', author: id('council'), body: 'Exempt legacy.' },
 		})
 		expect(await rulings(store, 'm-login')).toEqual({})
 	})

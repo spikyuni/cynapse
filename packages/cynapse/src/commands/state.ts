@@ -2,7 +2,7 @@ import { type Command, Option } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { StateStatus } from '../store/types.js'
-import { actor, collect, withStore } from './context.js'
+import { actorId, collect, participantId, withStore } from './context.js'
 import { entryLine, stateLine } from './render.js'
 
 export function registerRead(program: Command): void {
@@ -11,8 +11,8 @@ export function registerRead(program: Command): void {
 		.description('advance your read cursor (to the newest entry unless --to is given)')
 		.option('--to <entry>', 'mark read up to this entry')
 		.action(async (ref: string, opts, command: Command) => {
-			const participant = actor(command)
 			await withStore(command, async (store) => {
+				const participant = await actorId(store, command)
 				const member = await store.markRead(ref, participant, opts.to)
 				output(member, () =>
 					member.cursor ? `${participant} has read ${ref} up to ${member.cursor}` : `${ref} has nothing to read`,
@@ -26,8 +26,8 @@ export function registerRead(program: Command): void {
 			'channels with unread entries: those you are a member of, and replies in threads you wrote in elsewhere',
 		)
 		.action(async (_opts, command: Command) => {
-			const participant = actor(command)
 			await withStore(command, async (store) => {
+				const participant = await actorId(store, command)
 				const counts = await store.unread(participant)
 				if (!counts.length) return printEmpty('unread channels')
 				output({ count: counts.length, items: counts }, () =>
@@ -40,8 +40,8 @@ export function registerRead(program: Command): void {
 		.command('awaiting')
 		.description('entries that wait for your answer and have none (needs --as)')
 		.action(async (_opts, command: Command) => {
-			const participant = actor(command)
 			await withStore(command, async (store) => {
+				const participant = await actorId(store, command)
 				const entries = await store.awaiting(participant)
 				if (!entries.length) return printEmpty('awaiting entries')
 				output({ count: entries.length, items: entries }, () => entries.map(entryLine).join('\n'))
@@ -71,12 +71,12 @@ export function registerTag(program: Command): void {
 		.description('add tags to an entry')
 		.option('--remove <tag>', 'remove this tag (repeatable)', collect)
 		.action(async (id: string, tags: string[], opts, command: Command) => {
-			const author = actor(command)
 			const remove: string[] = opts.remove ?? []
 			if (!tags.length && !remove.length) {
 				throw new CynapseError('give tags to add or --remove <tag>', { exitCode: EXIT_USAGE })
 			}
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				if (tags.length) await store.addTags(id, tags, author)
 				if (remove.length) await store.removeTags(id, remove, author)
 				const target = await store.entry(id)
@@ -109,11 +109,12 @@ export function registerState(program: Command): void {
 		.action(async (opts, command: Command) => {
 			const status = opts.status === undefined ? undefined : parseStatus(opts.status)
 			await withStore(command, async (store) => {
+				const given = opts.participant ?? opts.subject
 				const records = await store.states({
 					channel: opts.channel,
 					type: opts.type ?? opts.kind,
 					status,
-					participant: opts.participant ?? opts.subject,
+					participant: given === undefined ? undefined : await participantId(store, given),
 				})
 				if (!records.length) return printEmpty('state records')
 				const channels = await store.listChannels({ includeDeleted: true })
@@ -135,7 +136,6 @@ export function registerState(program: Command): void {
 		.addOption(new Option('--kind <type>').hideHelp())
 		.addOption(new Option('--subject <participant>').hideHelp())
 		.action(async (ref: string, key: string, opts, command: Command) => {
-			const author = actor(command)
 			const status = parseStatus(opts.status)
 			const type: string | undefined = opts.type ?? opts.kind
 			if (!type) throw new CynapseError("required option '--type <type>' not specified", { exitCode: EXIT_USAGE })
@@ -148,7 +148,9 @@ export function registerState(program: Command): void {
 				}
 			}
 			await withStore(command, async (store) => {
-				const participant = opts.participant ?? opts.subject
+				const author = await actorId(store, command)
+				const given = opts.participant ?? opts.subject
+				const participant = given === undefined ? undefined : await participantId(store, given)
 				const record = await store.setState(ref, { key, type, status, participant, entryId: opts.entry, value }, author)
 				output(record, () => stateLine(record, ref))
 			})
@@ -158,8 +160,8 @@ export function registerState(program: Command): void {
 		.command('lifecycle <channel> <state>')
 		.description('move a channel to a lifecycle state, such as reconciled')
 		.action(async (ref: string, lifecycle: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const channel = await store.setLifecycle(ref, lifecycle, author)
 				output(channel, () => `${channel.handle} is now ${lifecycle}`)
 			})

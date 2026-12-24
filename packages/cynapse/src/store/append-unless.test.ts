@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { enroll } from '../testing/participants.js'
 import { removeTemp, tempDir } from '../testing/temp.js'
 import { openStore } from './open.js'
 
@@ -18,7 +19,7 @@ afterEach(() => {
  */
 const worker = `
 import { existsSync } from 'node:fs'
-const [path, go, writer, ...decisions] = process.argv.slice(1)
+const [path, go, writer, ruling, ...decisions] = process.argv.slice(1)
 const { openStore } = await import(${JSON.stringify(openModule)})
 const store = openStore({ path })
 process.stdout.write('ready\\n')
@@ -26,7 +27,6 @@ const pause = new Int32Array(new SharedArrayBuffer(4))
 while (!existsSync(go)) Atomics.wait(pause, 0, 0, 1)
 let won = 0
 for (const id of decisions) {
-	const ruling = writer.endsWith('o') ? 'override' : 'ratify'
 	const result = await store.appendUnless(
 		'rulings',
 		{ author: writer, type: 'sdd.' + ruling, parent: id, body: writer },
@@ -71,14 +71,17 @@ it('lands at most one ruling per decision across concurrent writer processes', {
 	const go = join(dir, 'go')
 	const store = openStore({ path })
 	try {
-		await store.createChannel({ handle: 'rulings', type: 'test.race', title: 'Racing rulings', author: 'test' })
+		const names = ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7'] as const
+		const ids = await enroll(store, 'agent', ...names)
+		const { agent } = ids
+		await store.createChannel({ handle: 'rulings', type: 'test.race', title: 'Racing rulings', author: agent })
 		const decisions: string[] = []
 		for (let i = 0; i < 40; i++) {
-			decisions.push((await store.append('rulings', { author: 'agent', type: 'sdd.decision', body: `d${i}` })).id)
+			decisions.push((await store.append('rulings', { author: agent, type: 'sdd.decision', body: `d${i}` })).id)
 		}
 
-		const workers = ['w0', 'w1o', 'w2', 'w3o', 'w4', 'w5o', 'w6', 'w7o'].map((writer) =>
-			startWorker([path, go, writer, ...decisions]),
+		const workers = names.map((name, i) =>
+			startWorker([path, go, ids[name], i % 2 ? 'override' : 'ratify', ...decisions]),
 		)
 		await Promise.all(workers.map((w) => w.ready))
 		writeFileSync(go, '')

@@ -1,5 +1,5 @@
 // Fetching from the GUI's API, plus the navigation primitive the views share.
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useEffect, useState } from 'react'
 import { type Route, routeHref } from './route.ts'
 
 export function navigate(to: Route | string) {
@@ -7,6 +7,9 @@ export function navigate(to: Route | string) {
 	window.history.pushState(null, '', href)
 	window.dispatchEvent(new PopStateEvent('popstate'))
 }
+
+/** Who the participant ids in the API's answers are; `App` provides it. */
+export const Participants = createContext<{ council?: string }>({})
 
 /** Bumped after a Council action so every view refetches. */
 let generation = 0

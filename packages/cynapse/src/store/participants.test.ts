@@ -276,28 +276,9 @@ describe('resolveAddress', () => {
 		expect((await store.resolveAddress(second.channel.handle)).participant.id).toBe(second.participant.id)
 	})
 
-	it('resolves a pre-registry participant by name, with no address channel', async () => {
-		await store.addParticipant({ id: 'alice', kind: 'human', name: 'Alice' })
-		expect(await store.resolveAddress('Alice')).toEqual({
-			participant: { id: 'alice', kind: 'human', name: 'Alice', status: 'active' },
-		})
-	})
-
 	it('does not count a participant twice when its name and handle both match', async () => {
 		const { participant } = await register('cyberlegion:role/reviewer', 'reviewer')
 		expect((await store.resolveAddress('reviewer')).participant.id).toBe(participant.id)
-	})
-})
-
-describe('addParticipant', () => {
-	it('inserts, then updates by id, and keeps one participant', async () => {
-		await store.addParticipant({ id: 'alice', kind: 'agent', name: 'alice' })
-		const updated = await store.addParticipant({ id: 'alice', kind: 'human', name: 'Alice' })
-		expect(await store.addParticipant({ id: 'alice', kind: 'human', name: 'Alice' })).toEqual(updated)
-
-		expect((await store.participants()).filter((p) => p.id === 'alice')).toEqual([
-			{ id: 'alice', kind: 'human', name: 'Alice', status: 'active' },
-		])
 	})
 })
 

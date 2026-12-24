@@ -1,6 +1,7 @@
 // The Council's few write actions, written as ordinary entries and state changes.
 import { short } from './ids.ts'
-import { COUNCIL, type Entry, type Store } from './model.ts'
+import type { Entry, Store } from './model.ts'
+import { councilId } from './participants.ts'
 
 export class ActionError extends Error {
 	/** Set when the action conflicts with what is already recorded, such as `already_ruled`. */
@@ -31,12 +32,13 @@ export async function answer(
 	store: Store,
 	input: { channel: string; key: string; body: string; choice?: string },
 ): Promise<Entry> {
+	const council = await councilId(store)
 	const record = (
-		await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: COUNCIL })
+		await store.states({ channel: input.channel, type: 'needs-input', status: 'open', participant: council })
 	).find((r) => r.key === input.key)
 	if (!record) throw new ActionError(`no open needs-input '${input.key}' for the Council in ${input.channel}`)
 	const entry = await store.append(input.channel, {
-		author: COUNCIL,
+		author: council,
 		type: 'council.answer',
 		body: input.body,
 		parent: record.entryId,
@@ -50,11 +52,11 @@ export async function answer(
 			key: record.key,
 			type: record.type,
 			status: 'resolved',
-			participant: COUNCIL,
+			participant: council,
 			entryId: record.entryId,
 			value: record.value,
 		},
-		COUNCIL,
+		council,
 	)
 	return entry
 }
@@ -74,7 +76,12 @@ export async function ruleOnDecision(
 	// same decision only one lands.
 	const result = await store.appendUnless(
 		decision.channelId,
-		{ author: COUNCIL, type: `${namespace}.${input.ruling}`, body: note || 'Ratified.', parent: decision.id },
+		{
+			author: await councilId(store),
+			type: `${namespace}.${input.ruling}`,
+			body: note || 'Ratified.',
+			parent: decision.id,
+		},
 		{ parent: decision.id, types: [`${namespace}.ratify`, `${namespace}.override`] },
 	)
 	if (!result.appended) {

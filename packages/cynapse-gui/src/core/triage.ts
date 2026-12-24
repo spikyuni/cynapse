@@ -33,11 +33,12 @@ type UnreadCount = { handle: string; title: string; type: string; count: number;
 
 export type Triage = { needsInput: NeedsInput[]; arbitrations: PendingArbitration[]; unread: UnreadCount[] }
 
-export async function triage(store: Store, participant: string): Promise<Triage> {
+/** `participant` is absent when the Council is not registered: then nothing waits for it. */
+export async function triage(store: Store, participant: string | undefined): Promise<Triage> {
 	const channels = await store.listChannels()
 	const byId = new Map(channels.map((s) => [s.id, s]))
 
-	const open = await store.states({ type: 'needs-input', status: 'open', participant })
+	const open = participant ? await store.states({ type: 'needs-input', status: 'open', participant }) : []
 	const asks = await Promise.all(
 		open.map(async (record): Promise<NeedsInput[]> => {
 			const channel = byId.get(record.channelId)
@@ -78,7 +79,7 @@ export async function triage(store: Store, participant: string): Promise<Triage>
 		]
 	})
 
-	const unread = (await store.unread(participant))
+	const unread = (participant ? await store.unread(participant) : [])
 		.flatMap(({ channelId, count, more }) => {
 			const channel = byId.get(channelId)
 			return channel

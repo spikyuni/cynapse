@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
+import { ambiguousAddress, unknownAddress } from '../participant-names.js'
 import { openStore } from '../store/open.js'
 import type { Store } from '../store/types.js'
 
@@ -30,7 +31,7 @@ export async function withStore<T>(command: Command, fn: (store: Store) => T | P
 }
 
 /** The participant a command acts as: `--as`, else `$CYNAPSE_PARTICIPANT`. */
-export function actor(command: Command): string {
+function actor(command: Command): string {
 	const as = globals(command).as ?? process.env.CYNAPSE_PARTICIPANT
 	if (!as) {
 		throw new CynapseError('no participant: pass --as <participant> or set CYNAPSE_PARTICIPANT', {
@@ -43,6 +44,30 @@ export function actor(command: Command): string {
 /** `--as` when given, without requiring it. */
 export function optionalActor(command: Command): string | undefined {
 	return globals(command).as ?? process.env.CYNAPSE_PARTICIPANT
+}
+
+/**
+ * The id of the participant a caller named: an exact id, retired or not, else the one active
+ * participant of that name. Nobody is created by being named.
+ */
+export async function participantId(store: Store, given: string): Promise<string> {
+	const all = await store.participants()
+	if (all.some((p) => p.id === given)) return given
+	const named = all.filter((p) => p.status === 'active' && p.name === given)
+	const [first] = named
+	if (!first) throw unknownAddress(given)
+	if (named.length > 1) throw ambiguousAddress(given, named)
+	return first.id
+}
+
+/** `participantId` of each, for a repeatable option that may be absent. */
+export async function participantIds(store: Store, given: string[] | undefined): Promise<string[] | undefined> {
+	return given && Promise.all(given.map((one) => participantId(store, one)))
+}
+
+/** The id of the participant the command acts as. */
+export function actorId(store: Store, command: Command): Promise<string> {
+	return participantId(store, actor(command))
 }
 
 /** Commander accumulator for a repeatable option (`--tag a --tag b`). */

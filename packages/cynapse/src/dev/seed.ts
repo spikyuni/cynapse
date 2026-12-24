@@ -1,21 +1,22 @@
-import type { Entry, NewParticipant, Store } from '../store/types.js'
+import type { Entry, ParticipantKind, Store } from '../store/types.js'
 
-const PARTICIPANTS: NewParticipant[] = [
-	{ id: 'council', kind: 'human', name: 'Council' },
-	{ id: 'sdd-conductor', kind: 'agent', name: 'SDD conductor' },
-	{ id: 'sdd-spec-judge', kind: 'agent', name: 'SDD spec-judge (cold)' },
-	{ id: 'sdd-impl-judge', kind: 'agent', name: 'SDD impl-judge (cold)' },
-	{ id: 'sdd-scanner', kind: 'agent', name: 'SDD doctrine Scanner' },
-	{ id: 'operator', kind: 'agent', name: 'Fleet operator' },
-	{ id: 'pod-store', kind: 'agent', name: 'Pod: store' },
-	{ id: 'pod-viewer', kind: 'agent', name: 'Pod: viewer' },
-	{ id: 'wf-feature-delivery', kind: 'agent', name: 'Workflow: feature delivery' },
-	{ id: 'wf-docs-update', kind: 'agent', name: 'Workflow: docs update' },
-	{ id: 'wf-design', kind: 'agent', name: 'Workflow: design' },
-	{ id: 'wf-release', kind: 'agent', name: 'Workflow: release' },
-	{ id: 'truss-ledger', kind: 'service', name: 'cyber-truss run ledger' },
-	{ id: 'ci', kind: 'service', name: 'GitHub Actions' },
-	{ id: 'git-watch', kind: 'service', name: 'Trunk watcher' },
+/** Who acts in the example world. Each is registered under its name, so `--as council` works. */
+const PARTICIPANTS: [name: string, kind: ParticipantKind][] = [
+	['council', 'human'],
+	['sdd-conductor', 'agent'],
+	['sdd-spec-judge', 'agent'],
+	['sdd-impl-judge', 'agent'],
+	['sdd-scanner', 'agent'],
+	['operator', 'agent'],
+	['pod-store', 'agent'],
+	['pod-viewer', 'agent'],
+	['wf-feature-delivery', 'agent'],
+	['wf-docs-update', 'agent'],
+	['wf-design', 'agent'],
+	['wf-release', 'agent'],
+	['truss-ledger', 'service'],
+	['ci', 'service'],
+	['git-watch', 'service'],
 ]
 
 export interface SeedSummary {
@@ -32,8 +33,9 @@ export interface SeedSummary {
  * with unread items and pending decisions waiting for the Council. DNA records each write at
  * the time it is made.
  */
-export async function seed(store: Store): Promise<SeedSummary> {
-	for (const participant of PARTICIPANTS) await store.addParticipant(participant)
+export async function seed(library: Store): Promise<SeedSummary> {
+	const ids = await register(library)
+	const store = byName(library, ids)
 	const w = new World(store)
 
 	await seedWorkHierarchy(w)
@@ -58,9 +60,57 @@ export async function seed(store: Store): Promise<SeedSummary> {
 	}
 }
 
+/** Registers everyone, under a registrar of the seed's own, and returns their ids by name. */
+async function register(store: Store): Promise<Map<string, string>> {
+	const registrar = await store.registerParticipant({ key: 'seed:registrar', kind: 'service', name: 'seed' })
+	const ids = new Map<string, string>()
+	for (const [name, kind] of PARTICIPANTS) {
+		const { participant } = await store.registerParticipant({
+			key: `seed:${name}`,
+			kind,
+			name,
+			registeredBy: registrar.participant.id,
+		})
+		ids.set(name, participant.id)
+	}
+	return ids
+}
+
+/**
+ * The store taking the seed's names where it takes ids, so the script below reads as who did
+ * what. It covers only the calls the seed makes.
+ */
+function byName(store: Store, ids: Map<string, string>) {
+	const id = (name: string) => {
+		const found = ids.get(name)
+		if (!found) throw new Error(`the seed has no participant "${name}"`)
+		return found
+	}
+	const named = <T extends { participant?: string }>(input: T): T =>
+		input.participant ? { ...input, participant: id(input.participant) } : input
+	return {
+		createChannel: (input) => store.createChannel({ ...input, author: id(input.author) }),
+		addMember: (ref, participant, role, author) => store.addMember(ref, id(participant), role, id(author)),
+		addRef: (ref, contextRef, author) => store.addRef(ref, contextRef, id(author)),
+		append: (ref, input) => store.append(ref, { ...input, author: id(input.author) }),
+		pin: (entryId, author) => store.pin(entryId, id(author)),
+		defineView: (ref, name, filter, author) => store.defineView(ref, name, filter, id(author)),
+		setLifecycle: (ref, lifecycle, author) => store.setLifecycle(ref, lifecycle, id(author)),
+		setState: (ref, input, author) => store.setState(ref, named(input), id(author)),
+		states: (query?) => store.states(query && named(query)),
+		markRead: (ref, participant, entryId?) => store.markRead(ref, id(participant), entryId),
+		unread: (participant) => store.unread(id(participant)),
+		entries: (ref, query?) => store.entries(ref, query),
+		listChannels: (query?) => store.listChannels(query),
+		participants: (query?) => store.participants(query),
+	} satisfies Partial<Store>
+}
+
+type SeedStore = ReturnType<typeof byName>
+
 /** Thin helpers so the seed reads as a script of what happened. */
 class World {
-	constructor(readonly store: Store) {}
+	constructor(readonly store: SeedStore) {}
 
 	post(
 		channel: string,

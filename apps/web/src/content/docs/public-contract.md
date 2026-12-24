@@ -31,6 +31,22 @@ data out in DNA is not part of the contract.
 
 A store written by cynapse 0.1 (`cynapse.db`) is not read and not changed.
 
+## Naming participants
+
+Nobody is created by being named. `registerParticipant` (`participant register`) is the only
+way in, and creating a human or an agent takes a service as its registrar.
+
+The library takes a participant's **id** everywhere: authors, owners, members, `awaits`,
+`mentions`, author filters and `unreadFor`. An id the store does not know fails with
+`not_found`. A stored view and a state record hold ids.
+
+The CLI takes an exact id or a name, for `--as`, `$CYNAPSE_PARTICIPANT` and every participant
+argument or flag. An exact id wins, retired or not. Otherwise it is the one active participant
+of that name: several fail with `ambiguous_address`, and none with `unknown_address`.
+`participant resolve` and `entry send` find only active participants, and match an address
+handle or alias too. A registrar registers itself with `participant register --self`, which
+needs no `--as`.
+
 ## Exports
 
 The runtime exports of `cynapse` (`src/index.ts`). Every exported type is in the contract
@@ -207,7 +223,7 @@ that makes a runtime and its agents share one store.
 the agents write to a different store from the runtime's, and neither sees the other's
 entries (ADR-0013, item 7). `--db <path>` overrides it for a single command.
 
-`$CYNAPSE_PARTICIPANT` names the acting participant when `--as` is not given.
+`$CYNAPSE_PARTICIPANT` names the acting participant, by id or name, when `--as` is not given.
 
 ## What counts as breaking
 

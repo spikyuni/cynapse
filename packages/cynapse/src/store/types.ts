@@ -5,6 +5,9 @@
  * Every channel parameter named `ref` accepts a channel's id, its current handle, or any
  * handle it used to have. Every entry parameter accepts an entry id. Ids are minted by DNA,
  * such as `7f3k9m2q/1042`, and entries are ordered by when they were recorded.
+ *
+ * Every participant parameter is a participant's id. An id the store does not know fails with
+ * `not_found`; naming someone never creates them, `registerParticipant` does.
  */
 
 import type { SubjectId } from '../channel-key.js'
@@ -21,7 +24,7 @@ export type ParticipantStatus = 'active' | 'retired'
 
 /** Anything that reads or writes: an agent, a person, a service. */
 export interface Participant {
-	/** A registered participant's is minted by DNA; an unregistered one's is the name it was given. */
+	/** Minted by DNA. Every method that takes a participant takes this, and refuses one it does not know. */
 	id: string
 	kind: ParticipantKind
 	/** A display name; not unique. `resolveAddress` matches it among active participants. */
@@ -32,9 +35,6 @@ export interface Participant {
 	/** The id of the `service` participant that registered this one; itself, for a registrar. */
 	registeredBy?: string
 }
-
-/** What `addParticipant` takes: a bare participant, active and unregistered. */
-export type NewParticipant = Pick<Participant, 'id' | 'kind' | 'name'>
 
 export interface RegisterParticipantInput {
 	/** Namespaced by the registrar: `<registrar>:<rest>`, such as `cyberlegion:role/reviewer`. */
@@ -54,7 +54,7 @@ export interface RegisteredParticipant {
 	channel: Channel
 }
 
-/** What `resolveAddress` returns. An unregistered participant has no address channel. */
+/** What `resolveAddress` returns. A registration cut short has no address channel yet. */
 export interface ResolvedAddress {
 	participant: Participant
 	channel?: Channel
@@ -396,12 +396,6 @@ export interface Store {
 	close(): Promise<void>
 
 	// participants
-	/**
-	 * Inserts or updates a bare participant by id, outside the registry.
-	 *
-	 * @deprecated Use `registerParticipant`, which gives the participant a key and an address channel.
-	 */
-	addParticipant(participant: NewParticipant): Promise<Participant>
 	/** Ordered by id. */
 	participants(query?: ParticipantQuery): Promise<Participant[]>
 	/**
@@ -414,8 +408,8 @@ export interface Store {
 	/** Renames the participant and its address handle; the old handle stays as an alias. */
 	renameParticipant(id: string, name: string, author: string): Promise<Participant>
 	/**
-	 * The one active participant whose id, name, or address channel's handle or alias is
-	 * exactly `name`. More than one fails with `ambiguous_address`, listing the candidates in
+	 * The active participant whose id is exactly `name`, else the one whose name, or address
+	 * channel's handle or alias, is. More than one fails with `ambiguous_address`, listing the candidates in
 	 * `details.candidates`; none fails with `unknown_address`.
 	 */
 	resolveAddress(name: string, options?: ResolveAddressOptions): Promise<ResolvedAddress>

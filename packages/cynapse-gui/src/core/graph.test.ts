@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFixtureStore } from './fixture.ts'
 import { foldGraph } from './graph.ts'
+import { id } from './memory-store.ts'
 
 const graphEntries = async () => (await createFixtureStore()).entries('graph-identity')
 
@@ -21,7 +22,7 @@ describe('foldGraph', () => {
 	it('carries why a node is ready or held, and tombstones', async () => {
 		const store = await createFixtureStore()
 		await store.append('graph-identity', {
-			author: 'operator',
+			author: id('operator'),
 			type: 'sdd.graph.tombstone',
 			body: 'sso dropped',
 			data: { node: 'sso', reason: 'out of scope' },
@@ -34,7 +35,7 @@ describe('foldGraph', () => {
 	it('shows an operation as open rather than blocked', async () => {
 		const store = await createFixtureStore()
 		await store.append('graph-identity', {
-			author: 'planner',
+			author: id('planner'),
 			type: 'sdd.graph.node',
 			body: 'op',
 			data: { node: 'op-identity', kind: 'operation', title: 'Identity', status: 'open' },

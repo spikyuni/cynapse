@@ -6,6 +6,7 @@ import { foldGraph } from '../core/graph.ts'
 import { hierarchy } from '../core/hierarchy.ts'
 import { members, waits } from '../core/members.ts'
 import { COUNCIL, type Store } from '../core/model.ts'
+import { councilId, findParticipant } from '../core/participants.ts'
 import { payloadIdRefs, provenance } from '../core/provenance.ts'
 import { triage } from '../core/triage.ts'
 import { localOnly } from './guard.ts'
@@ -13,7 +14,9 @@ import { localOnly } from './guard.ts'
 const list = (value: string | undefined) => (value ? value.split(',').filter(Boolean) : undefined)
 
 export function createApi(store: Store, options: { participant?: string; port?: number } = {}) {
-	const participant = options.participant ?? COUNCIL
+	const council = options.participant ?? COUNCIL
+	// Looked up on each request: the Council may register while the GUI runs.
+	const reader = async () => findParticipant(await store.participants(), council)?.id
 	const app = new Hono().basePath('/api')
 	app.use('*', localOnly({ port: options.port }))
 
@@ -23,9 +26,11 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 		throw err
 	})
 
-	app.get('/triage', async (c) => c.json(await triage(store, participant)))
-	app.get('/tree', async (c) => c.json(await hierarchy(store, participant)))
+	app.get('/triage', async (c) => c.json(await triage(store, await reader())))
+	app.get('/tree', async (c) => c.json(await hierarchy(store, await reader())))
 	app.get('/waits', async (c) => c.json(await waits(store)))
+	// Everything else speaks in ids; the UI names them from this.
+	app.get('/participants', async (c) => c.json({ council: await reader(), items: await store.participants() }))
 
 	app.get('/channels', async (c) => c.json(await store.listChannels({ type: c.req.query('type') || undefined })))
 
@@ -103,7 +108,7 @@ export function createApi(store: Store, options: { participant?: string; port?: 
 
 	app.post('/channels/:handle/read', async (c) => {
 		const body = await c.req.json<{ entry?: string }>().catch(() => ({}) as { entry?: string })
-		await store.markRead(c.req.param('handle'), participant, body.entry)
+		await store.markRead(c.req.param('handle'), await councilId(store, council), body.entry)
 		return c.json({ ok: true })
 	})
 

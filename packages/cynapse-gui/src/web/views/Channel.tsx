@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { short } from '../../core/ids.ts'
 import type { MemberRow, Wait } from '../../core/members.ts'
 import type { Channel as ChannelData, Entry, EntryPoint, StateRecord } from '../../core/model.ts'
 import { EntryLine, EntryLink, Link, Loading, Refs, RefText, Tag, TypeChip } from '../components.tsx'
-import { navigate, post, useApi, useKeys, useListNav } from '../data.ts'
+import { navigate, Participants, post, useApi, useKeys, useListNav } from '../data.ts'
 import { AnswerBox } from './Triage.tsx'
 
 type Child = { handle: string; title: string; type: string; state: string; anchorEntry?: string }
@@ -169,6 +169,7 @@ function Sidebar({ info }: { info: ChannelInfo }) {
 export function Channel(props: { handle: string; entry?: string; side?: string }) {
 	const base = `/api/channels/${encodeURIComponent(props.handle)}`
 	const { data: info, error } = useApi<ChannelInfo>(base)
+	const { council } = useContext(Participants)
 	const [view, setView] = useState<string>('')
 	const [types, setTypes] = useState<string[]>([])
 	const [tag, setTag] = useState<string>()
@@ -199,7 +200,7 @@ export function Channel(props: { handle: string; entry?: string; side?: string }
 		() =>
 			new Map(
 				(info?.states ?? [])
-					.filter((s) => s.status === 'open' && s.type === 'needs-input' && s.participant === 'council')
+					.filter((s) => s.status === 'open' && s.type === 'needs-input' && s.participant === council)
 					.flatMap((s) => {
 						const asked = all?.find((e) => e.id === s.entryId)
 						const options = (s.value as { options?: unknown } | undefined)?.options
@@ -208,7 +209,7 @@ export function Channel(props: { handle: string; entry?: string; side?: string }
 							: []
 					}),
 			),
-		[info?.states, all],
+		[info?.states, all, council],
 	)
 
 	const initial = Math.max(
@@ -275,7 +276,7 @@ export function Channel(props: { handle: string; entry?: string; side?: string }
 
 	if (!info) return <Loading error={error} />
 	const { channel } = info
-	const me = info.members.find((m) => m.participant === 'council')
+	const me = info.members.find((m) => m.participant === council)
 	return (
 		<div className={props.side ? 'split' : 'with-side'}>
 			<div className="view">

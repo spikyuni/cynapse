@@ -2,8 +2,8 @@ import { type Command, Option } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import { renderRef } from '../refs.js'
-import type { AppendInput, EntryQuery } from '../store/types.js'
-import { actor, collect, parseInteger, parseJson, readBodyFile, withStore } from './context.js'
+import type { AppendInput, EntryQuery, Store } from '../store/types.js'
+import { actorId, collect, parseInteger, parseJson, participantIds, readBodyFile, withStore } from './context.js'
 import { entryDetail, entryLine } from './render.js'
 
 export function registerEntry(program: Command): void {
@@ -12,9 +12,8 @@ export function registerEntry(program: Command): void {
 	appendOptions(
 		entry.command('append <channel>').description('append an entry; sending the same --key again is a no-op'),
 	).action(async (ref: string, opts, command: Command) => {
-		const input = appendInput(opts, command)
 		await withStore(command, async (store) => {
-			const appended = await store.append(ref, input)
+			const appended = await store.append(ref, await appendInput(store, opts, command))
 			output(appended, () => `appended ${appended.id} to ${appended.channel}`)
 		})
 	})
@@ -26,11 +25,11 @@ export function registerEntry(program: Command): void {
 				"append to a participant's address channel, resolving the exact name among active participants; never creates one",
 			),
 	).action(async (name: string, opts, command: Command) => {
-		const input = appendInput(opts, command)
 		await withStore(command, async (store) => {
+			const input = await appendInput(store, opts, command)
 			const { participant, channel } = await store.resolveAddress(name)
 			if (!channel) {
-				throw new CynapseError(`participant ${participant.id} was never registered, so it has no address channel`, {
+				throw new CynapseError(`participant ${participant.id} has no address channel; register its key again`, {
 					code: 'invalid_input',
 				})
 			}
@@ -62,19 +61,21 @@ export function registerEntry(program: Command): void {
 				excludeTypes: opts.excludeType,
 				tags: opts.tag,
 				excludeTags: opts.excludeTag,
-				authors: opts.author,
-				excludeAuthors: opts.excludeAuthor,
 				view: opts.view,
 				root: opts.root,
 				metaOnly: Boolean(opts.metaOnly),
 				fromSummary: Boolean(opts.fromSummary),
 				includeDeleted: Boolean(opts.includeDeleted),
-				...(opts.unread ? { unreadFor: actor(command) } : {}),
 				...(opts.after ? { after: opts.after } : {}),
 				...(opts.limit ? { limit: parseInteger(opts.limit, '--limit') } : {}),
 			}
 			await withStore(command, async (store) => {
-				const entries = await store.entries(ref, query)
+				const entries = await store.entries(ref, {
+					...query,
+					authors: await participantIds(store, opts.author),
+					excludeAuthors: await participantIds(store, opts.excludeAuthor),
+					...(opts.unread ? { unreadFor: await actorId(store, command) } : {}),
+				})
 				if (!entries.length) return printEmpty(opts.unread ? 'unread entries' : 'entries')
 				output({ count: entries.length, items: entries }, () => entries.map(entryLine).join('\n'))
 			})
@@ -97,8 +98,8 @@ export function registerEntry(program: Command): void {
 		.description('retract an entry: its words are hidden, its place stays, and `entry restore` undoes it (needs --as)')
 		.option('--erase', 'remove the content for good, such as a pasted secret; it cannot be undone')
 		.action(async (id: string, opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				if (!opts.erase) {
 					const retracted = await store.retractEntry(id, author)
 					return output(retracted, () => `retracted ${retracted.id} in ${retracted.channel}`)
@@ -122,10 +123,10 @@ export function registerEntry(program: Command): void {
 		.option('--body <text>', 'the new Markdown body')
 		.option('--body-file <path>', 'read the body from a file, or - for stdin')
 		.action(async (id: string, opts, command: Command) => {
-			const author = actor(command)
 			const body = opts.bodyFile ? readBodyFile(opts.bodyFile as string) : (opts.body as string | undefined)
 			if (body === undefined) throw new CynapseError('pass --body or --body-file', { exitCode: EXIT_USAGE })
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const edited = await store.editEntry(id, { body }, author)
 				output(edited, () => `edited ${edited.id} in ${edited.channel}`)
 			})
@@ -135,8 +136,8 @@ export function registerEntry(program: Command): void {
 		.command('restore <entry>')
 		.description('undo a retraction (needs --as)')
 		.action(async (id: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const restored = await store.restoreEntry(id, author)
 				output(restored, () => `restored ${restored.id} in ${restored.channel}`)
 			})
@@ -147,12 +148,12 @@ export function registerEntry(program: Command): void {
 		.description("wait for the first reply in the entry's thread from someone other than you (needs --as)")
 		.requiredOption('--timeout <seconds>', 'give up after this many seconds, exiting 3')
 		.action(async (id: string, opts, command: Command) => {
-			const waiter = actor(command)
 			const seconds = Number(opts.timeout)
 			if (!Number.isFinite(seconds) || seconds < 0) {
 				throw new CynapseError('--timeout must be a number of seconds', { exitCode: EXIT_USAGE })
 			}
 			await withStore(command, async (store) => {
+				const waiter = await actorId(store, command)
 				const reply = await store.wait(id, { as: waiter, timeoutMs: seconds * 1000 })
 				output(reply, () => entryDetail(reply))
 			})
@@ -175,8 +176,12 @@ function appendOptions(command: Command): Command {
 		.addOption(new Option('--id <key>').hideHelp())
 }
 
-function appendInput(opts: Record<string, string | string[] | undefined>, command: Command): AppendInput {
-	const author = actor(command)
+async function appendInput(
+	store: Store,
+	opts: Record<string, string | string[] | undefined>,
+	command: Command,
+): Promise<AppendInput> {
+	const author = await actorId(store, command)
 	return {
 		key: (opts.key ?? opts.id) as string | undefined,
 		author,
@@ -186,7 +191,7 @@ function appendInput(opts: Record<string, string | string[] | undefined>, comman
 		tags: opts.tag as string[] | undefined,
 		refs: opts.ref as string[] | undefined,
 		parent: opts.parent as string | undefined,
-		awaits: opts.awaits as string[] | undefined,
-		mentions: opts.mention as string[] | undefined,
+		awaits: await participantIds(store, opts.awaits as string[] | undefined),
+		mentions: await participantIds(store, opts.mention as string[] | undefined),
 	}
 }

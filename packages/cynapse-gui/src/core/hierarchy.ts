@@ -24,10 +24,11 @@ export type TreeNode = {
 	rollup: Rollup
 }
 
-export async function hierarchy(store: Store, participant: string): Promise<TreeNode[]> {
+/** `participant` is absent when the Council is not registered: then nothing waits for it. */
+export async function hierarchy(store: Store, participant: string | undefined): Promise<TreeNode[]> {
 	const channels = await store.listChannels()
 	const byId = new Map(channels.map((s) => [s.id, s]))
-	const unread = new Map((await store.unread(participant)).map((u) => [u.channelId, u.count]))
+	const unread = new Map((participant ? await store.unread(participant) : []).map((u) => [u.channelId, u.count]))
 	const open = await store.states({ status: 'open' })
 	const countOpen = (channel: Channel, type: string, who?: string) =>
 		open.filter((r) => r.channelId === channel.id && r.type === type && (!who || r.participant === who)).length
@@ -37,7 +38,7 @@ export async function hierarchy(store: Store, participant: string): Promise<Tree
 		const parent = channel.anchor && byId.get(channel.anchor.channelId)
 		const own = {
 			unread: unread.get(channel.id) ?? 0,
-			needsInput: countOpen(channel, 'needs-input', participant),
+			needsInput: participant ? countOpen(channel, 'needs-input', participant) : 0,
 			pendingAnswers: countOpen(channel, 'pending-answers'),
 		}
 		const rollup: Rollup = { ...own, lifecycle: { [channel.lifecycle]: 1 } }

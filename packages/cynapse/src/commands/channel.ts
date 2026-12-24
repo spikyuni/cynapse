@@ -3,7 +3,7 @@ import type { SubjectId } from '../channel-key.js'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { ChannelKind } from '../store/types.js'
-import { actor, collect, optionalActor, withStore } from './context.js'
+import { actorId, collect, optionalActor, participantId, participantIds, withStore } from './context.js'
 import { briefing, channelLine, subjectText, treeLines } from './render.js'
 
 export function registerChannel(program: Command): void {
@@ -31,7 +31,6 @@ export function registerChannel(program: Command): void {
 		.option('--membership <kind>', 'open or fixed')
 		.option('--wake', 'wake members when an entry lands')
 		.action(async (handle: string, opts, command: Command) => {
-			const author = actor(command)
 			if (opts.membership && opts.membership !== 'open' && opts.membership !== 'fixed') {
 				throw new CynapseError('--membership must be open or fixed', { exitCode: EXIT_USAGE })
 			}
@@ -41,6 +40,14 @@ export function registerChannel(program: Command): void {
 				throw new CynapseError('--kind address needs --owner', { exitCode: EXIT_USAGE })
 			}
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
+				const owner = opts.owner === undefined ? undefined : await participantId(store, opts.owner)
+				const members = await Promise.all(
+					((opts.member ?? []) as string[]).map(async (member) => {
+						const [participant = '', role = 'member'] = member.split(':')
+						return { participant: await participantId(store, participant), role }
+					}),
+				)
 				const input = {
 					handle,
 					type: opts.type,
@@ -52,22 +59,19 @@ export function registerChannel(program: Command): void {
 						...(opts.membership ? { membership: opts.membership } : {}),
 						...(opts.wake ? { wake: true } : {}),
 					},
-					members: ((opts.member ?? []) as string[]).map((member) => {
-						const [participant = '', role = 'member'] = member.split(':')
-						return { participant, role }
-					}),
+					members,
 					refs: opts.ref ?? opts.context,
 				}
 				const created =
 					kind === 'address' && !subject && !opts.anchor && !opts.key
-						? await store.registerAddress({ ...input, owner: opts.owner })
+						? await store.registerAddress({ ...input, owner: owner as string })
 						: await store.createChannel({
 								...input,
 								anchor: opts.anchor,
 								key: opts.key,
 								subject,
 								kind,
-								owner: opts.owner,
+								owner,
 							})
 				output(created, () => `created ${channelLine(created)}`)
 			})
@@ -78,7 +82,8 @@ export function registerChannel(program: Command): void {
 		.description("the agent's briefing: purpose, members, refs, state, pinned, conventions, stats")
 		.action(async (ref: string, _opts, command: Command) => {
 			await withStore(command, async (store) => {
-				const brief = await store.brief(ref, { as: optionalActor(command) })
+				const as = optionalActor(command)
+				const brief = await store.brief(ref, { as: as === undefined ? undefined : await participantId(store, as) })
 				output(brief, () => briefing(brief))
 			})
 		})
@@ -123,8 +128,8 @@ export function registerChannel(program: Command): void {
 		.description('hide the channel; `state lifecycle <channel> active` restores it (needs --as)')
 		.option('--erase', 'also erase every entry for good')
 		.action(async (ref: string, opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const deleted = await store.deleteChannel(ref, author, { erase: Boolean(opts.erase) })
 				const erased = `, erasing ${deleted.erased} ${deleted.erased === 1 ? 'entry' : 'entries'}`
 				output(deleted, () => `deleted ${deleted.channel.handle}${opts.erase ? erased : ''}`)
@@ -135,8 +140,8 @@ export function registerChannel(program: Command): void {
 		.command('rename <channel> <handle>')
 		.description('rename a channel; the old handle stays as an alias')
 		.action(async (ref: string, handle: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const renamed = await store.renameChannel(ref, handle, author)
 				output(renamed, () => `renamed to ${renamed.handle} (aliases: ${renamed.aliases.join(', ')})`)
 			})
@@ -164,9 +169,9 @@ export function registerChannel(program: Command): void {
 		.requiredOption('--store <store>', "the subject's store, such as gh")
 		.requiredOption('--native-id <id>', "the subject's new id in its store")
 		.action(async (ref: string, opts, command: Command) => {
-			const author = actor(command)
 			const subject = parseSubject(opts)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const updated = await store.addSubject(ref, subject, author)
 				output(updated, () => `${updated.handle} keys: ${updated.subjects.map(subjectText).join(', ')}`)
 			})
@@ -176,9 +181,9 @@ export function registerChannel(program: Command): void {
 		.command('owner <channel> <participant>')
 		.description("change an address channel's owner")
 		.action(async (ref: string, owner: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
-				const updated = await store.setOwner(ref, owner, author)
+				const author = await actorId(store, command)
+				const updated = await store.setOwner(ref, await participantId(store, owner), author)
 				output(updated, () => `${updated.handle} is now owned by ${owner}`)
 			})
 		})
@@ -187,8 +192,8 @@ export function registerChannel(program: Command): void {
 		.command('pin <entry>')
 		.description('pin an entry in its channel')
 		.action(async (ref: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
 				const pinned = await store.pin(ref, author)
 				output(pinned, () => `pinned ${pinned.id} in ${pinned.channel}`)
 			})
@@ -204,15 +209,17 @@ export function registerChannel(program: Command): void {
 		.option('--author <participant>', 'include entries by this author (repeatable)', collect)
 		.option('--exclude-author <participant>', 'exclude entries by this author (repeatable)', collect)
 		.action(async (ref: string, name: string, opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
+				const author = await actorId(store, command)
+				const authors = await participantIds(store, opts.author)
+				const excludeAuthors = await participantIds(store, opts.excludeAuthor)
 				const filter = {
 					...(opts.type ? { types: opts.type } : {}),
 					...(opts.excludeType ? { excludeTypes: opts.excludeType } : {}),
 					...(opts.tag ? { tags: opts.tag } : {}),
-					...(opts.author ? { authors: opts.author } : {}),
+					...(authors ? { authors } : {}),
 					...(opts.excludeTag ? { excludeTags: opts.excludeTag } : {}),
-					...(opts.excludeAuthor ? { excludeAuthors: opts.excludeAuthor } : {}),
+					...(excludeAuthors ? { excludeAuthors } : {}),
 				}
 				const view = await store.defineView(ref, name, filter, author)
 				output(view, () => `view ${name} saved on ${ref}`)

@@ -16,6 +16,7 @@ export interface WorkerResult {
 export async function runLoadWorker(options: {
 	db: string
 	channel: string
+	/** A registered participant's id. */
 	writer: string
 	count: number
 }): Promise<WorkerResult> {
@@ -65,12 +66,20 @@ export async function runLoadTest(options: {
 }): Promise<LoadReport> {
 	const channel = 'load-test'
 	const setup = openStore({ path: options.db })
-	await setup.createChannel({ handle: channel, type: 'load.test', title: 'Concurrent writers', author: 'load' })
+	const registrar = await setup.registerParticipant({ key: 'load:registrar', kind: 'service', name: 'load' })
+	const load = registrar.participant.id
+	const writers: string[] = []
+	for (let i = 0; i < options.writers; i++) {
+		const name = `w${String(i).padStart(2, '0')}`
+		const input = { key: `load:${name}`, kind: 'agent', name, registeredBy: load } as const
+		writers.push((await setup.registerParticipant(input)).participant.id)
+	}
+	await setup.createChannel({ handle: channel, type: 'load.test', title: 'Concurrent writers', author: load })
 
 	const [command, ...baseArgs] = options.workerCommand as [string, ...string[]]
 	const started = performance.now()
 	const results = await Promise.all(
-		Array.from({ length: options.writers }, (_, i) =>
+		writers.map((writer) =>
 			runProcess(command, [
 				...baseArgs,
 				'dev',
@@ -80,7 +89,7 @@ export async function runLoadTest(options: {
 				'--channel',
 				channel,
 				'--writer',
-				`w${String(i).padStart(2, '0')}`,
+				writer,
 				'--count',
 				String(options.entriesPerWriter),
 			]).then((stdout) => JSON.parse(stdout) as WorkerResult),

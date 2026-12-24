@@ -18,3 +18,8 @@
 - `entry append --id` is `--key`.
 - A wait ends when the person awaited answers or handles the message. New: `--awaits`,
   `--mention`, and `cynapse awaiting`.
+- Naming a participant no longer creates one. The library takes ids and refuses an unknown one
+  with `not_found`; the CLI also takes the one active participant of a name, and fails with
+  `ambiguous_address` or `unknown_address` otherwise. Register first with `participant register`.
+  `addParticipant` and the `NewParticipant` type are gone, and so are unregistered participants.
+- The viewer reads and writes as the registered participant named `council`.

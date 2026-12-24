@@ -1,5 +1,8 @@
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { openStore } from '../store/open.js'
 import { runCli } from '../testing/cli.js'
+import { enroll } from '../testing/participants.js'
 import { removeTemp, tempDir } from '../testing/temp.js'
 
 let home: string
@@ -11,6 +14,15 @@ beforeEach(() => {
 afterEach(() => {
 	removeTemp(home)
 })
+
+async function registered<const Name extends string>(...names: Name[]) {
+	const store = openStore({ path: join(home, 'cynapse.dna') })
+	try {
+		return await enroll(store, ...names)
+	} finally {
+		await store.close()
+	}
+}
 
 /** One command by one agent, in a process of its own, against the store of `$CYNAPSE_HOME`. */
 function agent(name: string) {
@@ -26,6 +38,7 @@ function agent(name: string) {
 
 describe('two agents in separate processes', () => {
 	it('ask, answer, see what is unread, wake on a new message, retract and restore', async () => {
+		const ids = await registered('alice', 'bob')
 		const alice = agent('alice')
 		const bob = agent('bob')
 
@@ -37,7 +50,7 @@ describe('two agents in separate processes', () => {
 
 		const waiting = alice.ok('entry', 'wait', question.id, '--timeout', '20')
 		const answer = await bob.ok('entry', 'append', 'work', '--type', 't.a', '--body', 'Yes', '--parent', question.id)
-		expect(await waiting).toMatchObject({ id: answer.id, author: 'bob', body: 'Yes' })
+		expect(await waiting).toMatchObject({ id: answer.id, author: ids.bob, body: 'Yes' })
 		expect((await bob.ok('awaiting')).count).toBe(0)
 		expect((await alice.ok('unread')).items).toEqual([expect.objectContaining({ handle: 'work', count: 1 })])
 
@@ -45,14 +58,15 @@ describe('two agents in separate processes', () => {
 		expect((await bob.ok('unread')).count).toBe(0)
 
 		await alice.ok('entry', 'delete', question.id)
-		expect(await bob.ok('entry', 'show', question.id)).toMatchObject({ body: '', deleted: { by: 'alice' } })
+		expect(await bob.ok('entry', 'show', question.id)).toMatchObject({ body: '', deleted: { by: ids.alice } })
 		await alice.ok('entry', 'restore', question.id)
-		expect(await bob.ok('entry', 'show', question.id)).toMatchObject({ body: 'Ship?', awaits: ['bob'] })
+		expect(await bob.ok('entry', 'show', question.id)).toMatchObject({ body: 'Ship?', awaits: [ids.bob] })
 	})
 })
 
 describe('opening one subject at once', () => {
 	it('gives 8 processes one channel', async () => {
+		await registered(...Array.from({ length: 8 }, (_, i) => `w${i}`))
 		const opened = await Promise.all(
 			Array.from({ length: 8 }, (_, i) =>
 				agent(`w${i}`).ok(
@@ -71,6 +85,6 @@ describe('opening one subject at once', () => {
 			),
 		)
 		expect(new Set(opened.map((channel) => channel.id)).size).toBe(1)
-		expect((await agent('w0').ok('channel', 'list')).count).toBe(1)
+		expect((await agent('w0').ok('channel', 'list', '--kind', 'work')).count).toBe(1)
 	})
 })

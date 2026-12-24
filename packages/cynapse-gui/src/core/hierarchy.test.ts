@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nth } from '../testing/nth.ts'
 import { createFixtureStore } from './fixture.ts'
 import { hierarchy, type TreeNode } from './hierarchy.ts'
+import { id } from './memory-store.ts'
 
 const find = (nodes: TreeNode[], handle: string): TreeNode | undefined => {
 	for (const node of nodes) {
@@ -15,7 +16,7 @@ const find = (nodes: TreeNode[], handle: string): TreeNode | undefined => {
 describe('hierarchy', () => {
 	it('nests channels under the channel their anchor sits in', async () => {
 		const store = await createFixtureStore()
-		const tree = await hierarchy(store, 'council')
+		const tree = await hierarchy(store, id('council'))
 		const initiative = find(tree, 'init-identity')
 		expect(initiative?.children.map((c) => c.handle)).toEqual(['epic-auth', 'epic-audit'])
 		expect(find(tree, 'epic-auth')?.children.map((c) => c.handle)).toEqual(['m-login', 'm-token-refresh'])
@@ -23,7 +24,7 @@ describe('hierarchy', () => {
 	})
 
 	it('rolls up unread, needs-input and lifecycle from the subtree', async () => {
-		const tree = await hierarchy(await createFixtureStore(), 'council')
+		const tree = await hierarchy(await createFixtureStore(), id('council'))
 		const epic = find(tree, 'epic-auth')
 		const login = find(tree, 'm-login')
 		const refresh = find(tree, 'm-token-refresh')
@@ -33,7 +34,7 @@ describe('hierarchy', () => {
 	})
 
 	it('keeps channels without an anchor as roots', async () => {
-		const roots = (await hierarchy(await createFixtureStore(), 'council')).map((n) => n.handle)
+		const roots = (await hierarchy(await createFixtureStore(), id('council'))).map((n) => n.handle)
 		expect(roots).toEqual(expect.arrayContaining(['init-identity', 'truss-auth', 'coord', 'changes']))
 		expect(roots).not.toContain('arb-auth-expiry')
 	})

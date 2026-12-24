@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { nth } from '../testing/nth.ts'
 import { createFixtureStore } from './fixture.ts'
 import { members, waits } from './members.ts'
+import { id } from './memory-store.ts'
 
 describe('members', () => {
 	it('lists members with role, cursor, and unread', async () => {
 		const store = await createFixtureStore()
 		const list = await members(store, 'm-login')
-		expect(list.find((m) => m.participant === 'council')).toEqual({
-			participant: 'council',
+		expect(list.find((m) => m.participant === id('council'))).toEqual({
+			participant: id('council'),
 			role: 'owner',
 			cursor: await nth(store, 'm-login', 3),
 			unread: 3,
@@ -24,15 +25,15 @@ describe('waits', () => {
 		expect(list).toEqual(
 			expect.arrayContaining([
 				{
-					waiter: 'builder',
-					on: 'council',
+					waiter: id('builder'),
+					on: id('council'),
 					channel: 'm-token-refresh',
 					entry: await nth(store, 'm-token-refresh', 2),
 					kind: 'needs-input',
 				},
 				{
-					waiter: 'spec-writer',
-					on: 'council',
+					waiter: id('spec-writer'),
+					on: id('council'),
 					channel: 'arb-auth-expiry',
 					entry: await nth(store, 'arb-auth-expiry', 3),
 					kind: 'needs-input',

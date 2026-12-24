@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Channel as ChannelData, Entry, EntryPoint } from '../core/model.ts'
 import type { Triage as TriageData } from '../core/triage.ts'
 import { Link, Loading } from './components.tsx'
-import { isTyping, navigate, useApi } from './data.ts'
+import { isTyping, navigate, Participants, useApi } from './data.ts'
 import { createKeymap } from './keys.ts'
 import { parseRoute, type Route, routeHref } from './route.ts'
 import { Channel } from './views/Channel.tsx'
@@ -68,6 +68,7 @@ export function App() {
 	const { data: current } = useApi<{ anchor?: EntryPoint }>(
 		route.view === 'channel' ? `/api/channels/${encodeURIComponent(route.handle)}` : undefined,
 	)
+	const { data: who } = useApi<{ council?: string }>('/api/participants')
 	const graph = graphs?.[0]?.handle
 	const keymap = useMemo(() => createKeymap(CHORDS), [])
 
@@ -101,67 +102,69 @@ export function App() {
 	const hands = triage ? triage.needsInput.length + triage.arbitrations.length : 0
 	const unread = triage ? triage.unread.reduce((n, u) => n + u.count, 0) : 0
 	return (
-		<div className="app">
-			<nav className="nav">
-				<span className="brand">◉ cynapse</span>
-				<Link to="/" className={route.view === 'triage' ? 'active' : ''}>
-					Triage {hands ? <span className="pill alert">{hands}</span> : null}
-				</Link>
-				<Link to="/tree" className={route.view === 'tree' ? 'active' : ''}>
-					Hierarchy {unread ? <span className="pill">{unread}</span> : null}
-				</Link>
-				{graph ? (
-					<Link to={{ view: 'graph', handle: graph }} className={route.view === 'graph' ? 'active' : ''}>
-						Graph
+		<Participants.Provider value={{ council: who?.council }}>
+			<div className="app">
+				<nav className="nav">
+					<span className="brand">◉ cynapse</span>
+					<Link to="/" className={route.view === 'triage' ? 'active' : ''}>
+						Triage {hands ? <span className="pill alert">{hands}</span> : null}
 					</Link>
-				) : null}
-				<Link to="/search" className={route.view === 'search' ? 'active' : ''}>
-					Search
-				</Link>
-				<span className="grow" />
-				<button type="button" className="inline" onClick={() => setHelp((h) => !h)}>
-					<kbd>?</kbd> keys
-				</button>
-			</nav>
-			<main>
-				{route.view === 'triage' ? <Triage /> : null}
-				{route.view === 'tree' ? <Tree /> : null}
-				{route.view === 'channel' ? (
-					<Channel key={`${route.handle}`} handle={route.handle} entry={route.entry} side={route.side} />
-				) : null}
-				{route.view === 'provenance' ? <Provenance key={route.entry} entry={route.entry} /> : null}
-				{route.view === 'entry' ? <FindEntry key={route.entry} id={route.entry} /> : null}
-				{route.view === 'graph' ? <Graph handle={route.handle} at={route.at} /> : null}
-				{route.view === 'search' ? (
-					<Search key={`${route.types}|${route.tags}`} types={route.types} tags={route.tags} />
-				) : null}
-			</main>
-			{help ? (
-				<div className="help">
-					<div className="help-card">
-						<div className="row">
-							<h2 className="grow">Keyboard</h2>
-							<button type="button" className="inline" onClick={() => setHelp(false)}>
-								<kbd>Esc</kbd> close
-							</button>
+					<Link to="/tree" className={route.view === 'tree' ? 'active' : ''}>
+						Hierarchy {unread ? <span className="pill">{unread}</span> : null}
+					</Link>
+					{graph ? (
+						<Link to={{ view: 'graph', handle: graph }} className={route.view === 'graph' ? 'active' : ''}>
+							Graph
+						</Link>
+					) : null}
+					<Link to="/search" className={route.view === 'search' ? 'active' : ''}>
+						Search
+					</Link>
+					<span className="grow" />
+					<button type="button" className="inline" onClick={() => setHelp((h) => !h)}>
+						<kbd>?</kbd> keys
+					</button>
+				</nav>
+				<main>
+					{route.view === 'triage' ? <Triage /> : null}
+					{route.view === 'tree' ? <Tree /> : null}
+					{route.view === 'channel' ? (
+						<Channel key={`${route.handle}`} handle={route.handle} entry={route.entry} side={route.side} />
+					) : null}
+					{route.view === 'provenance' ? <Provenance key={route.entry} entry={route.entry} /> : null}
+					{route.view === 'entry' ? <FindEntry key={route.entry} id={route.entry} /> : null}
+					{route.view === 'graph' ? <Graph handle={route.handle} at={route.at} /> : null}
+					{route.view === 'search' ? (
+						<Search key={`${route.types}|${route.tags}`} types={route.types} tags={route.tags} />
+					) : null}
+				</main>
+				{help ? (
+					<div className="help">
+						<div className="help-card">
+							<div className="row">
+								<h2 className="grow">Keyboard</h2>
+								<button type="button" className="inline" onClick={() => setHelp(false)}>
+									<kbd>Esc</kbd> close
+								</button>
+							</div>
+							<table>
+								<tbody>
+									{HELP.map(([keys, what]) => (
+										<tr key={keys}>
+											<td>
+												{keys.split('  ').map((k) => (
+													<kbd key={k}>{k}</kbd>
+												))}
+											</td>
+											<td>{what}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
 						</div>
-						<table>
-							<tbody>
-								{HELP.map(([keys, what]) => (
-									<tr key={keys}>
-										<td>
-											{keys.split('  ').map((k) => (
-												<kbd key={k}>{k}</kbd>
-											))}
-										</td>
-										<td>{what}</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
 					</div>
-				</div>
-			) : null}
-		</div>
+				) : null}
+			</div>
+		</Participants.Provider>
 	)
 }

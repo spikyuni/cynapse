@@ -2,7 +2,7 @@ import type { Command } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { output, printEmpty } from '../output.js'
 import type { ParticipantKind, ParticipantStatus } from '../store/types.js'
-import { actor, collect, withStore } from './context.js'
+import { actorId, collect, participantId, withStore } from './context.js'
 import { participantLine } from './render.js'
 
 const KINDS: readonly ParticipantKind[] = ['agent', 'human', 'service']
@@ -19,8 +19,8 @@ export function registerParticipant(program: Command): void {
 		.option('--self', 'a registrar registering itself, as a service; otherwise the registrar is --as')
 		.action(async (key: string, opts, command: Command) => {
 			const kind = parseKind(opts.kind)
-			const registeredBy = opts.self ? undefined : actor(command)
 			await withStore(command, async (store) => {
+				const registeredBy = opts.self ? undefined : await actorId(store, command)
 				const registered = await store.registerParticipant({ key, kind, name: opts.name, registeredBy })
 				output(
 					registered,
@@ -33,9 +33,9 @@ export function registerParticipant(program: Command): void {
 		.command('retire <participant>')
 		.description('mark a participant retired; it stops resolving and its address channel stays readable')
 		.action(async (id: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
-				const retired = await store.retireParticipant(id, author)
+				const author = await actorId(store, command)
+				const retired = await store.retireParticipant(await participantId(store, id), author)
 				output(retired, () => `retired ${participantLine(retired)}`)
 			})
 		})
@@ -44,9 +44,9 @@ export function registerParticipant(program: Command): void {
 		.command('rename <participant> <name>')
 		.description('rename a participant and its address handle; the old handle stays as an alias')
 		.action(async (id: string, name: string, _opts, command: Command) => {
-			const author = actor(command)
 			await withStore(command, async (store) => {
-				const renamed = await store.renameParticipant(id, name, author)
+				const author = await actorId(store, command)
+				const renamed = await store.renameParticipant(await participantId(store, id), name, author)
 				output(renamed, () => `renamed ${participantLine(renamed)}`)
 			})
 		})
@@ -54,7 +54,7 @@ export function registerParticipant(program: Command): void {
 	participant
 		.command('resolve <name>')
 		.description(
-			'the one live participant with this exact id, name or address handle; exits 4 when ambiguous, 5 when unknown',
+			'the live participant with this exact id, else the one with this name or address handle; exits 4 when ambiguous, 5 when unknown',
 		)
 		.option('--kind <kind>', 'only this kind (repeatable)', collect)
 		.action(async (name: string, opts, command: Command) => {
@@ -79,7 +79,8 @@ export function registerParticipant(program: Command): void {
 				throw new CynapseError('--status must be active or retired', { exitCode: EXIT_USAGE })
 			}
 			await withStore(command, async (store) => {
-				const items = await store.participants({ status: opts.status, registeredBy: opts.registeredBy })
+				const registeredBy = opts.registeredBy && (await participantId(store, opts.registeredBy))
+				const items = await store.participants({ status: opts.status, registeredBy })
 				if (!items.length) return printEmpty('participants')
 				output({ count: items.length, items }, () => items.map(participantLine).join('\n'))
 			})

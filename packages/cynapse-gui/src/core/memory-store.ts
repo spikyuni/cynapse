@@ -12,7 +12,6 @@ import type {
 	EntryQuery,
 	ListChannelsQuery,
 	Member,
-	NewParticipant,
 	Participant,
 	SearchQuery,
 	SetStateInput,
@@ -41,10 +40,16 @@ export type MemoryStore = Store & {
 	createChannel(input: ChannelInput): Promise<Channel>
 	defineView(ref: string, view: Omit<View, 'channelId'>): Promise<void>
 	pin(entryId: string): Promise<void>
-	addParticipant(participant: NewParticipant): Promise<void>
+	/** Like cynapse's, without the address channel. */
+	registerParticipant(input: ParticipantInput): Promise<{ participant: Participant }>
 	setLifecycle(ref: string, lifecycle: string): Promise<void>
 	retractEntry(entryId: string, author: string): Promise<Entry>
 }
+
+type ParticipantInput = { key: string; kind: Participant['kind']; name: string; registeredBy?: string }
+
+/** The id the double mints for the first participant of a name. */
+export const id = (name: string) => `p:${name}`
 
 /** Counting unread stops here, as cynapse's does. */
 const UNREAD_CAP = 100
@@ -85,9 +90,12 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 		if (!found) throw new Error(`no entry found for "${id}"`)
 		return found
 	}
-	/** Like cynapse, a participant the store does not know is added as an agent. */
-	function know(id: string) {
-		if (!participants.some((p) => p.id === id)) participants.push({ id, kind: 'agent', name: id, status: 'active' })
+	/** Like cynapse, naming a participant never creates one. */
+	function mustKnow(...ids: (string | undefined)[]) {
+		for (const given of ids) {
+			if (given !== undefined && !participants.some((p) => p.id === given))
+				throw Object.assign(new Error(`no participant found for "${given}"`), { code: 'not_found' })
+		}
 	}
 	function matches(e: Entry, q: ViewFilter) {
 		const isType = (type: string) => (type.endsWith('.*') ? e.type.startsWith(type.slice(0, -1)) : e.type === type)
@@ -116,7 +124,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 		if (existing) return mustEntry(existing)
 		const parent = input.parent ? mustEntry(input.parent) : undefined
 		if (parent?.deleted) throw new Error(`${parent.id} was deleted, so it cannot be replied to`)
-		know(input.author)
+		mustKnow(input.author, ...(input.awaits ?? []), ...(input.mentions ?? []))
 		const created: Entry = {
 			id: nextId(),
 			channelId: channel.id,
@@ -160,7 +168,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 				stats: { entries: 0 },
 				createdAt: now(),
 			}
-			for (const member of channel.members) know(member.participant)
+			mustKnow(...channel.members.map((m) => m.participant))
 			channels.push(channel)
 			return channel
 		},
@@ -174,13 +182,24 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 		async setLifecycle(ref, lifecycle) {
 			mustChannel(ref).lifecycle = lifecycle
 		},
-		async addParticipant(participant) {
-			const known = participants.findIndex((p) => p.id === participant.id)
-			const added: Participant = { ...participant, status: 'active' }
-			if (known >= 0) participants[known] = added
-			else participants.push(added)
+		async registerParticipant({ key, kind, name, registeredBy }) {
+			const known = participants.find((p) => p.key === key)
+			if (known) return { participant: known }
+			const namesakes = participants.filter((p) => p.name === name).length
+			const mine = namesakes ? `${id(name)}~${namesakes + 1}` : id(name)
+			const participant: Participant = {
+				id: mine,
+				kind,
+				name,
+				status: 'active',
+				key,
+				registeredBy: registeredBy ?? mine,
+			}
+			participants.push(participant)
+			return { participant }
 		},
 		async retractEntry(entryId, author) {
+			mustKnow(author)
 			const target = mustEntry(entryId)
 			const { data: _data, awaits: _awaits, ...kept } = target
 			const retracted: Entry = { ...kept, tags: [], refs: [], body: '', deleted: { at: now(), by: author } }
@@ -208,6 +227,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 			return channels.filter((s) => s.anchor?.channelId === id && s.lifecycle !== 'deleted')
 		},
 		async entries(ref, query: EntryQuery = {}) {
+			mustKnow(query.unreadFor, ...(query.authors ?? []), ...(query.excludeAuthors ?? []))
 			const channel = mustChannel(ref)
 			let filter: ViewFilter | undefined
 			if (query.view) {
@@ -227,11 +247,13 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 			return findEntry(entryId)
 		},
 		async search(query: SearchQuery = {}) {
+			mustKnow(...(query.authors ?? []), ...(query.excludeAuthors ?? []))
 			const ids = query.channels?.map((s) => mustChannel(s).id)
 			const list = entries.filter((e) => !e.deleted && (!ids || ids.includes(e.channelId)) && matches(e, query))
 			return query.limit ? list.slice(0, query.limit) : list
 		},
 		async states(query: StateQuery = {}) {
+			mustKnow(query.participant)
 			const channelId = query.channel ? mustChannel(query.channel).id : undefined
 			return states
 				.filter(
@@ -244,6 +266,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 				.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.key.localeCompare(b.key))
 		},
 		async unread(participant) {
+			mustKnow(participant)
 			return channels
 				.flatMap((s): UnreadCount[] => {
 					if (!s.members.some((m) => m.participant === participant)) return []
@@ -278,6 +301,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 			return { appended: true, entry: write(channel, input) }
 		},
 		async markRead(ref, participant, entryId): Promise<Member> {
+			mustKnow(participant)
 			const channel = mustChannel(ref)
 			const key = cursorKey(channel.id, participant)
 			const target = entryId ? mustEntry(entryId).id : channel.stats.last
@@ -294,7 +318,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
 		async setState(ref, input: SetStateInput, author) {
 			const channel = mustChannel(ref)
 			if (input.entryId) mustEntry(input.entryId)
-			know(author)
+			mustKnow(author, input.participant)
 			const record: StateRecord = { ...input, channelId: channel.id, updatedAt: now() }
 			const index = states.findIndex((r) => r.channelId === channel.id && r.key === input.key)
 			if (index >= 0) states[index] = record

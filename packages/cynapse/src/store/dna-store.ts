@@ -15,7 +15,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Datum, Member as DnaMember, Fact, FieldState, NewDatum, Unless } from '@cyberuni/dna'
 import { channelKey, type SubjectId } from '../channel-key.js'
-import { CynapseError, EXIT_AMBIGUOUS_ADDRESS, EXIT_TIMEOUT, EXIT_UNKNOWN_ADDRESS } from '../cli-error.js'
+import { CynapseError, EXIT_TIMEOUT } from '../cli-error.js'
+import { ambiguousAddress, unknownAddress } from '../participant-names.js'
 import { ASKED, type Id, isRefusal, Network, type NetworkOptions, type Words } from './network.js'
 import type {
 	AppendInput,
@@ -34,7 +35,6 @@ import type {
 	EraseResult,
 	ListChannelsQuery,
 	Member,
-	NewParticipant,
 	Participant,
 	ParticipantKind,
 	ParticipantQuery,
@@ -84,16 +84,10 @@ interface ChannelInfo {
 
 /** What a participant's `info` fact holds. */
 interface ParticipantInfo {
-	/** The public id of an unregistered participant; a registered one's is its datum's. */
-	ref?: string
 	kind: ParticipantKind
-	key?: string
+	key: string
 	/** `self` for a registrar that registered itself. */
-	registeredBy?: string
-}
-
-interface KnownParticipant extends Participant {
-	datum: Id
+	registeredBy: string
 }
 
 /** A channel as its facts say, without the counts that need its messages. */
@@ -149,7 +143,7 @@ function replaced(text: Id): Unless {
 export class DnaStore implements Store {
 	readonly #net: Network
 	readonly #types = new Map<Id, string>()
-	#participants = new Map<Id, KnownParticipant>()
+	#participants = new Map<Id, Participant>()
 
 	constructor(options: DnaStoreOptions) {
 		this.#net = new Network(options)
@@ -162,31 +156,11 @@ export class DnaStore implements Store {
 
 	// ── participants ────────────────────────────────────────────────────────────
 
-	/** @deprecated Use `registerParticipant`. */
-	async addParticipant(participant: NewParticipant): Promise<Participant> {
-		const { id, kind, name } = participant
-		const known = await this.#findParticipant(id)
-		if (!known) {
-			const datum = await this.#ensureParticipant(id, kind, name)
-			return this.#publicParticipant(await this.#requireParticipantDatum(datum))
-		}
-		const { words, self } = await this.#net.boot()
-		const state = await this.#state(known.datum)
-		if (known.kind !== kind) {
-			const info = parse<ParticipantInfo>(newest(state.get(words.info))?.content)
-			await this.#setFact(known.datum, words.info, JSON.stringify({ ...info, kind }), self, state.get(words.info))
-		}
-		if (known.name !== name) await this.#setFact(known.datum, 'name', name, self, state.get('name'))
-		this.#participants.delete(known.datum)
-		return this.#publicParticipant(await this.#requireParticipantDatum(known.datum))
-	}
-
 	async participants(query: ParticipantQuery = {}): Promise<Participant[]> {
 		const all = await this.#loadParticipants()
 		return all
 			.filter((p) => !query.status || p.status === query.status)
 			.filter((p) => !query.registeredBy || p.registeredBy === query.registeredBy)
-			.map((p) => this.#publicParticipant(p))
 			.sort((a, b) => compare(a.id, b.id))
 	}
 
@@ -215,7 +189,7 @@ export class DnaStore implements Store {
 				)
 			}
 		}
-		const by = registrar?.datum ?? self
+		const by = registrar?.id ?? self
 		if (!existing) {
 			const info: ParticipantInfo = {
 				kind: input.kind,
@@ -236,7 +210,7 @@ export class DnaStore implements Store {
 			await this.#setFact(existing, words.status, 'active', by, state.get(words.status))
 		}
 		this.#participants.delete(existing)
-		const participant = await this.#requireParticipantDatum(existing)
+		const participant = await this.#requireParticipant(existing)
 		const subject = addressOf(participant.id)
 		let channelId = await this.#byHandle(channelKey(subject))
 		if (!channelId) {
@@ -251,45 +225,40 @@ export class DnaStore implements Store {
 			})
 			channelId = address.id
 		}
-		return { participant: this.#publicParticipant(participant), channel: await this.#channel(channelId) }
+		return { participant, channel: await this.#channel(channelId) }
 	}
 
 	async retireParticipant(id: string, author: string): Promise<Participant> {
 		const participant = await this.#requireParticipant(id)
+		const by = await this.#author(author)
 		if (participant.status !== 'retired') {
 			await this.#requireAddress(participant, 'retired')
 			const { words } = await this.#net.boot()
-			const state = await this.#state(participant.datum)
-			await this.#setFact(
-				participant.datum,
-				words.status,
-				'retired',
-				await this.#author(author),
-				state.get(words.status),
-			)
-			this.#participants.delete(participant.datum)
+			const state = await this.#state(participant.id)
+			await this.#setFact(participant.id, words.status, 'retired', by, state.get(words.status))
+			this.#participants.delete(participant.id)
 		}
-		return this.#publicParticipant(await this.#requireParticipantDatum(participant.datum))
+		return this.#requireParticipant(participant.id)
 	}
 
 	async renameParticipant(id: string, name: string, author: string): Promise<Participant> {
 		const to = validateParticipantName(name)
 		const participant = await this.#requireParticipant(id)
+		const by = await this.#author(author)
 		if (participant.name !== to) {
 			const channelId = await this.#requireAddress(participant, 'renamed')
-			const by = await this.#author(author)
 			await this.renameChannel(channelId, await this.#addressHandle(to, participant.id, channelId), author)
-			const state = await this.#state(participant.datum)
-			await this.#setFact(participant.datum, 'name', to, by, state.get('name'))
-			this.#participants.delete(participant.datum)
+			const state = await this.#state(participant.id)
+			await this.#setFact(participant.id, 'name', to, by, state.get('name'))
+			this.#participants.delete(participant.id)
 		}
-		return this.#publicParticipant(await this.#requireParticipantDatum(participant.datum))
+		return this.#requireParticipant(participant.id)
 	}
 
 	/**
 	 * An exact match, never fuzzy: a fuzzy match with one candidate today silently routes
-	 * elsewhere tomorrow (ADR-0013, need 1). The id matches too, so every candidate an
-	 * ambiguity lists can still be addressed.
+	 * elsewhere tomorrow (ADR-0013, need 1). An id wins over a name that reads the same, so
+	 * every candidate an ambiguity lists can still be addressed.
 	 */
 	async resolveAddress(name: string, options: ResolveAddressOptions = {}): Promise<ResolvedAddress> {
 		const all = await this.#loadParticipants()
@@ -297,39 +266,19 @@ export class DnaStore implements Store {
 		const addressed = channelId
 			? (await this.#record(channelId))?.subjects.find((s) => s.store === 'cynapse')?.nativeId
 			: undefined
-		const matches = all
+		const eligible = all
 			.filter((p) => p.status === 'active')
-			.filter((p) => p.id === name || p.name === name || p.id === addressed)
 			.filter((p) => !options.kinds?.length || options.kinds.includes(p.kind))
-			.sort((a, b) => compare(a.id, b.id))
+		const exact = eligible.filter((p) => p.id === name)
+		const matches = exact.length
+			? exact
+			: eligible.filter((p) => p.name === name || p.id === addressed).sort((a, b) => compare(a.id, b.id))
 		const among = options.kinds?.length ? ` of kind ${options.kinds.join(' or ')}` : ''
 		const [first] = matches
-		if (!first) {
-			throw new CynapseError(`no active participant${among} is named "${name}"`, {
-				code: 'unknown_address',
-				exitCode: EXIT_UNKNOWN_ADDRESS,
-			})
-		}
-		if (matches.length > 1) {
-			const candidates = matches.map(({ id, kind, name, registeredBy }) => ({
-				id,
-				kind,
-				name,
-				...(registeredBy ? { registeredBy } : {}),
-			}))
-			const lines = candidates.map(
-				(c) => `  ${c.id}  ${c.kind}  ${c.name}${c.registeredBy ? `  registered by ${c.registeredBy}` : ''}`,
-			)
-			throw new CynapseError(
-				[`"${name}" names ${matches.length} active participants${among}; address one by its id:`, ...lines].join('\n'),
-				{ code: 'ambiguous_address', exitCode: EXIT_AMBIGUOUS_ADDRESS, details: { candidates } },
-			)
-		}
+		if (!first) throw unknownAddress(name, among)
+		if (matches.length > 1) throw ambiguousAddress(name, matches, among)
 		const address = await this.#byHandle(channelKey(addressOf(first.id)))
-		return {
-			participant: this.#publicParticipant(first),
-			...(address ? { channel: await this.#channel(address) } : {}),
-		}
+		return { participant: first, ...(address ? { channel: await this.#channel(address) } : {}) }
 	}
 
 	// ── channels ────────────────────────────────────────────────────────────────
@@ -345,10 +294,11 @@ export class DnaStore implements Store {
 				: input.key
 					? `chkey:${input.key}`
 					: undefined
+		const author = await this.#author(input.author)
+		for (const member of input.members ?? []) await this.#author(member.participant)
 		let id = identity ? await this.#byHandle(identity) : undefined
 		if (!id) {
 			validateHandle(input.handle)
-			const author = await this.#author(input.author)
 			const owner = input.owner ? await this.#author(input.owner) : undefined
 			const traits = { ...DEFAULT_TRAITS, ...input.traits }
 			const info: ChannelInfo = {
@@ -362,10 +312,8 @@ export class DnaStore implements Store {
 			}
 			const members = new Map<Id, string>()
 			if (owner) members.set(owner, 'owner')
-			for (const member of input.members ?? []) {
-				if (!member.participant) throw new CynapseError('a member needs a participant id', { code: 'invalid_input' })
-				const datum = await this.#author(member.participant)
-				if (datum !== owner) members.set(datum, member.role || 'member')
+			for (const { participant, role } of input.members ?? []) {
+				if (participant !== owner) members.set(participant, role || 'member')
 			}
 			const fact = (field: Id, content: string, more: Record<string, Id> = {}): NewDatum => ({
 				content,
@@ -409,8 +357,7 @@ export class DnaStore implements Store {
 			})
 		}
 		for (const member of input.members ?? []) {
-			const datum = await this.#author(member.participant)
-			if (!stored.members.some((m) => m.participant === datum)) {
+			if (!stored.members.some((m) => m.participant === member.participant)) {
 				await this.addMember(id, member.participant, member.role || 'member', input.author)
 			}
 		}
@@ -459,6 +406,7 @@ export class DnaStore implements Store {
 
 	async addSubject(ref: string, subject: SubjectId, author: string): Promise<Channel> {
 		const id = await this.#requireChannelId(ref)
+		const by = await this.#author(author)
 		const key = channelKey(subject)
 		const holder = await this.#byHandle(key)
 		if (holder === id) return this.#channel(id)
@@ -467,7 +415,7 @@ export class DnaStore implements Store {
 			try {
 				await this.#net.ask({
 					do: 'capture',
-					by: await this.#author(author),
+					by,
 					unless: [{ do: 'handle', handle: key, asked: ASKED }],
 					datums: [
 						{ content: JSON.stringify(subjectOf(subject)), connects: { subject: id, field: words['subject key'] } },
@@ -550,6 +498,7 @@ export class DnaStore implements Store {
 	async renameChannel(ref: string, handle: string, author: string): Promise<Channel> {
 		const id = await this.#requireChannelId(ref)
 		validateHandle(handle)
+		const by = await this.#author(author)
 		const record = await this.#requireRecord(id)
 		if (record.handle === handle) return this.#channel(id)
 		const { words } = await this.#net.boot()
@@ -561,7 +510,7 @@ export class DnaStore implements Store {
 		try {
 			await this.#net.ask({
 				do: 'capture',
-				by: await this.#author(author),
+				by,
 				...(holder ? {} : { unless: [{ do: 'handle' as const, handle: key, asked: ASKED }] }),
 				datums: [
 					{ content: handle, connects: { subject: id, field: words.handle, ...follows(old) } },
@@ -586,22 +535,24 @@ export class DnaStore implements Store {
 
 	async addRef(ref: string, contextRef: string, author: string): Promise<Channel> {
 		const id = await this.#requireChannelId(ref)
+		const by = await this.#author(author)
 		const record = await this.#requireRecord(id)
 		if (!record.refs.includes(contextRef)) {
 			const { words } = await this.#net.boot()
-			await this.#addFact(id, words.ref, contextRef, await this.#author(author))
+			await this.#addFact(id, words.ref, contextRef, by)
 		}
 		return this.#channel(id)
 	}
 
 	async pin(entryId: string, author: string): Promise<Entry> {
 		const message = await this.#requireLive(entryId, 'pinned')
+		const by = await this.#author(author)
 		const { words } = await this.#net.boot()
 		const record = await this.#requireRecord(message.channel)
 		if (!record.pinned.includes(message.id)) {
 			await this.#net.ask({
 				do: 'capture',
-				by: await this.#author(author),
+				by,
 				datums: [{ connects: { subject: message.channel, field: words.pin, value: message.id } }],
 			})
 		}
@@ -646,6 +597,7 @@ export class DnaStore implements Store {
 
 	async defineView(ref: string, name: string, filter: ViewFilter, author: string): Promise<View> {
 		const id = await this.#requireChannelId(ref)
+		await this.#authors(filter.authors, filter.excludeAuthors)
 		const { words } = await this.#net.boot()
 		await this.#addFact(id, words.view, JSON.stringify({ name, filter }), await this.#author(author))
 		return { channelId: id, name, filter }
@@ -677,7 +629,7 @@ export class DnaStore implements Store {
 		}
 		const parent = match.parent ? (await this.#requireMessage(match.parent)).id : undefined
 		const types = match.types?.length ? await Promise.all(match.types.map((t) => this.#type(t))) : [undefined]
-		const authors = match.authors?.length ? await Promise.all(match.authors.map((a) => this.#author(a))) : [undefined]
+		const authors = match.authors?.length ? await this.#authors(match.authors) : [undefined]
 		const unless: Unless[] = types.flatMap((type) =>
 			authors.map((author) => ({
 				do: 'connecting' as const,
@@ -699,17 +651,18 @@ export class DnaStore implements Store {
 	async #append(channelId: Id, input: AppendInput, unless: Unless[]): Promise<{ appended: boolean; entry: Entry }> {
 		const { words } = await this.#net.boot()
 		const handle = input.key === undefined ? undefined : `message:${input.key}`
+		// Everyone named is checked first, so an unknown one is that, not a conflict with a retry.
+		const author = await this.#author(input.author)
+		const awaits = await this.#authors(input.awaits)
+		const mentions = await this.#authors(input.mentions)
 		if (handle) {
 			const existing = await this.#byHandle(handle)
 			// A retry of the write that already landed is that write, not a conflict with it.
 			if (existing) return { appended: true, entry: await this.#retried(existing, channelId, input) }
 		}
-		const author = await this.#author(input.author)
 		const tags = normalizeTags(input.tags)
 		const owner = tags.includes(HANDLED_TAG) ? await this.#guardHandled(channelId, author) : undefined
 		const parent = input.parent ? await this.#requireLive(input.parent, 'replied to') : undefined
-		const awaits = await Promise.all((input.awaits ?? []).map((participant) => this.#author(participant)))
-		const mentions = await Promise.all((input.mentions ?? []).map((participant) => this.#author(participant)))
 		const followers = [...new Set([...(parent ? [...parent.followers, parent.author] : []), ...mentions])].filter(
 			(follower) => follower !== author,
 		)
@@ -802,6 +755,7 @@ export class DnaStore implements Store {
 			if (!view) throw new CynapseError(`no view named "${query.view}" on channel ${ref}`, { code: 'not_found' })
 			filter = mergeFilters(view.filter, query)
 		}
+		await this.#authors(filter.authors, filter.excludeAuthors)
 		const record = await this.#requireRecord(id)
 		const root = query.root ? (await this.#requireMessage(query.root)).id : undefined
 		const reader = query.unreadFor ? await this.#author(query.unreadFor) : undefined
@@ -870,6 +824,7 @@ export class DnaStore implements Store {
 	}
 
 	async search(query: SearchQuery = {}): Promise<Entry[]> {
+		await this.#authors(query.authors, query.excludeAuthors)
 		const ids = query.channels?.length
 			? await Promise.all(query.channels.map((ref) => this.#requireChannelId(ref)))
 			: (await this.#records()).map((r) => r.id)
@@ -915,6 +870,7 @@ export class DnaStore implements Store {
 
 	async editEntry(entryId: string, change: { body: string }, author: string): Promise<Entry> {
 		const message = await this.#requireLive(entryId, 'edited')
+		const by = await this.#author(author)
 		const text = message.text as Fact
 		if (text.content === change.body) return this.#toEntry(message)
 		if (change.body === REMOVED) {
@@ -925,7 +881,7 @@ export class DnaStore implements Store {
 		try {
 			await this.#net.ask({
 				do: 'capture',
-				by: await this.#author(author),
+				by,
 				unless: [replaced(text.id)],
 				datums: [{ content: change.body, connects: { replaces: text.id, subject: message.id, field: 'text' } }],
 			})
@@ -953,6 +909,7 @@ export class DnaStore implements Store {
 
 	async restoreEntry(entryId: string, author: string): Promise<Entry> {
 		const message = await this.#requireMessage(entryId)
+		const by = await this.#author(author)
 		if (message.erased)
 			throw new CynapseError(`${message.id} was erased, so it cannot be restored`, { code: 'deleted' })
 		if (!isRetraction(message.text)) return this.#toEntry(message)
@@ -961,7 +918,7 @@ export class DnaStore implements Store {
 		const { datums } = await this.#net.ask({ do: 'get', ids: [(message.text as Fact).recording.id] })
 		await this.#net.ask({
 			do: 'capture',
-			by: await this.#author(author),
+			by,
 			datums: (datums[0]?.connects.recorded ?? []).map((id) => ({ connects: { withdraws: id } })),
 		})
 		return this.#toEntry(await this.#requireMessage(entryId))
@@ -1055,10 +1012,13 @@ export class DnaStore implements Store {
 			})
 		}
 		if (record.owner !== author) {
-			const owner = await this.#name(record.owner as Id)
-			throw new CynapseError(`only the channel's owner, ${owner}, may add or remove ${HANDLED_TAG}`, {
-				code: 'not_owner',
-			})
+			const owner = await this.#requireParticipant(record.owner as Id)
+			throw new CynapseError(
+				`only the channel's owner, ${owner.name} (${owner.id}), may add or remove ${HANDLED_TAG}`,
+				{
+					code: 'not_owner',
+				},
+			)
 		}
 		return record.owner
 	}
@@ -1230,7 +1190,7 @@ export class DnaStore implements Store {
 						{ code: 'foreign_token' },
 					)
 				}
-				if (isRefusal(error, 'not-an-identity') || isRefusal(error, 'no-datum')) throw invalidToken(point)
+				if (noSuchPoint(error)) throw invalidToken(point)
 				throw error
 			}
 			if (!told.changes.length) break
@@ -1276,7 +1236,7 @@ export class DnaStore implements Store {
 			key: input.key,
 			type: input.type,
 			status: input.status,
-			...(input.participant ? { participant: input.participant } : {}),
+			...(input.participant ? { participant: await this.#author(input.participant) } : {}),
 			...(input.entryId ? { entryId: (await this.#requireMessage(input.entryId)).id } : {}),
 			...(input.value === undefined ? {} : { value: input.value }),
 		}
@@ -1289,6 +1249,7 @@ export class DnaStore implements Store {
 	}
 
 	async states(query: StateQuery = {}): Promise<StateRecord[]> {
+		if (query.participant) await this.#author(query.participant)
 		const { words } = await this.#net.boot()
 		const records = query.channel
 			? [await this.#requireRecord(await this.#requireChannelId(query.channel))]
@@ -1409,17 +1370,15 @@ export class DnaStore implements Store {
 			if (message && !message.erased && !isRetraction(message.text)) pinned.push(id)
 		}
 		const { info } = record
-		const members = await Promise.all(
-			record.members.map(async ({ participant, role }) => {
-				const cursor = record.cursors.get(participant)
-				return { participant: await this.#name(participant), role, ...(cursor ? { cursor } : {}) }
-			}),
-		)
+		const members = record.members.map(({ participant, role }) => {
+			const cursor = record.cursors.get(participant)
+			return { participant, role, ...(cursor ? { cursor } : {}) }
+		})
 		return {
 			id: record.id,
 			handle: record.handle,
 			kind: info.kind,
-			...(record.owner ? { owner: await this.#name(record.owner) } : {}),
+			...(record.owner ? { owner: record.owner } : {}),
 			subjects: record.subjects,
 			aliases: record.aliases,
 			type: info.type,
@@ -1545,26 +1504,21 @@ export class DnaStore implements Store {
 		const hidden = message.erased || retracted
 		const tags = hidden ? [] : message.tags.map((t) => String(t.content))
 		if (!hidden && message.dealtWith.length) tags.push(HANDLED_TAG)
-		const awaits = hidden ? [] : await Promise.all(message.awaits.map((a) => this.#name(a.connects.value?.[0] as Id)))
-		const mentions = hidden
-			? []
-			: await Promise.all(message.mentions.map((m) => this.#name(m.connects.value?.[0] as Id)))
+		const awaits = hidden ? [] : message.awaits.map((a) => a.connects.value?.[0] as Id)
+		const mentions = hidden ? [] : message.mentions.map((m) => m.connects.value?.[0] as Id)
 		const text = message.text
-		const edited =
-			!hidden && text?.connects.replaces
-				? { at: text.recording.at, by: await this.#name(text.recording.by) }
-				: undefined
+		const edited = !hidden && text?.connects.replaces ? { at: text.recording.at, by: text.recording.by } : undefined
 		let deleted: Entry['deleted']
 		if (message.erased) deleted = { erased: true, ...(await this.#erasure(message.id)) }
 		else if (retracted) {
 			const text = message.text as Fact
-			deleted = { at: text.recording.at, by: await this.#name(text.recording.by) }
+			deleted = { at: text.recording.at, by: text.recording.by }
 		}
 		return {
 			id: message.id,
 			channelId: message.channel,
 			channel: handle ?? (await this.#requireRecord(message.channel)).handle,
-			author: await this.#name(message.author),
+			author: message.author,
 			type: await this.#typeName(message.type),
 			tags: [...new Set(tags)].sort(),
 			...(message.parent ? { parent: message.parent, root: message.thread } : {}),
@@ -1583,67 +1537,51 @@ export class DnaStore implements Store {
 	async #erasure(id: Id): Promise<{ at?: string; by?: string }> {
 		const [record] = await this.#connecting(id, 'erased')
 		const recording = (record as { recording?: { at: string; why: Id | null } } | undefined)?.recording
-		return recording ? { at: recording.at, ...(recording.why ? { by: await this.#name(recording.why) } : {}) } : {}
+		return recording ? { at: recording.at, ...(recording.why ? { by: recording.why } : {}) } : {}
 	}
 
 	// ── participants and types ──────────────────────────────────────────────────
 
-	async #loadParticipants(): Promise<KnownParticipant[]> {
+	async #loadParticipants(): Promise<Participant[]> {
 		const { words } = await this.#net.boot()
 		const members = await this.#members(words.participants, [words.info, 'name', words.status])
 		const all = members.map((m) => this.#toParticipant(m.id, byField(m.state ?? []), words))
-		this.#participants = new Map(all.map((p) => [p.datum, p]))
+		this.#participants = new Map(all.map((p) => [p.id, p]))
 		return all
 	}
 
-	#toParticipant(datum: Id, facts: Map<Id, Fact[]>, words: Words): KnownParticipant {
+	#toParticipant(id: Id, facts: Map<Id, Fact[]>, words: Words): Participant {
 		const info = parse<ParticipantInfo>(newest(facts.get(words.info))?.content)
-		const id = info.ref ?? datum
 		return {
-			datum,
 			id,
 			kind: info.kind,
 			name: String(newest(facts.get('name'))?.content),
 			status: String(newest(facts.get(words.status))?.content) as ParticipantStatus,
-			...(info.key ? { key: info.key } : {}),
-			...(info.registeredBy ? { registeredBy: info.registeredBy === 'self' ? id : info.registeredBy } : {}),
+			key: info.key,
+			registeredBy: info.registeredBy === 'self' ? id : info.registeredBy,
 		}
 	}
 
-	#publicParticipant({ datum: _datum, ...participant }: KnownParticipant): Participant {
-		return participant
+	async #findParticipant(id: string): Promise<Participant | undefined> {
+		if (!isDnaId(id)) return undefined
+		if (!this.#participants.has(id)) await this.#loadParticipants()
+		return this.#participants.get(id)
 	}
 
-	async #requireParticipantDatum(datum: Id): Promise<KnownParticipant> {
-		if (!this.#participants.has(datum)) await this.#loadParticipants()
-		const participant = this.#participants.get(datum)
-		if (!participant) throw new CynapseError(`no participant found for "${datum}"`, { code: 'not_found' })
-		return participant
-	}
-
-	async #findParticipant(id: string): Promise<KnownParticipant | undefined> {
-		const datum = isDnaId(id) ? id : await this.#byHandle(`participant:${id}`)
-		if (!datum) return undefined
-		if (!this.#participants.has(datum)) await this.#loadParticipants()
-		return this.#participants.get(datum)
-	}
-
-	async #requireParticipant(id: string): Promise<KnownParticipant> {
+	async #requireParticipant(id: string): Promise<Participant> {
 		const participant = await this.#findParticipant(id)
 		if (!participant) throw new CynapseError(`no participant found for "${id}"`, { code: 'not_found' })
 		return participant
 	}
 
-	/** The datum that captures in this participant's name, adding an agent the store does not know. */
+	/** The id of a participant the store knows. Naming one never creates one. */
 	async #author(id: string): Promise<Id> {
-		if (!id) throw new CynapseError('a participant needs an id', { code: 'invalid_input' })
-		const known = await this.#findParticipant(id)
-		return known ? known.datum : this.#ensureParticipant(id, 'agent', id)
+		return (await this.#requireParticipant(id)).id
 	}
 
-	async #ensureParticipant(ref: string, kind: ParticipantKind, name: string): Promise<Id> {
-		const { self } = await this.#net.boot()
-		return this.#createParticipant({ ref, kind }, name, `participant:${ref}`, self)
+	/** Every participant of these lists, each checked to be one the store knows. */
+	async #authors(...lists: (string[] | undefined)[]): Promise<Id[]> {
+		return Promise.all(lists.flatMap((list) => list ?? []).map((id) => this.#author(id)))
 	}
 
 	async #createParticipant(info: ParticipantInfo, name: string, handle: string, by: Id): Promise<Id> {
@@ -1670,16 +1608,12 @@ export class DnaStore implements Store {
 		}
 	}
 
-	async #name(datum: Id): Promise<string> {
-		return (await this.#requireParticipantDatum(datum)).id
-	}
-
-	/** The address channel; a participant that was never registered has none. */
+	/** The address channel; a registration cut short has none until it is sent again. */
 	async #requireAddress(participant: Participant, act: string): Promise<Id> {
 		const channelId = await this.#byHandle(channelKey(addressOf(participant.id)))
 		if (!channelId) {
 			throw new CynapseError(
-				`participant ${participant.id} was never registered, so it has no address channel; register it before it can be ${act}`,
+				`participant ${participant.id} has no address channel; register its key again before it can be ${act}`,
 				{ code: 'invalid_input' },
 			)
 		}
@@ -1831,6 +1765,11 @@ function latestBy<T>(items: T[], key: (item: T) => string): T[] {
 
 function parse<T>(content: unknown): T {
 	return JSON.parse(String(content)) as T
+}
+
+/** A change token that reads as a point this store never recorded. */
+function noSuchPoint(error: unknown): boolean {
+	return isRefusal(error, 'not-an-identity') || isRefusal(error, 'no-datum') || isRefusal(error, 'not-held')
 }
 
 function noDatum(error: unknown): undefined {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nth } from '../testing/nth.ts'
 import { createFixtureStore } from './fixture.ts'
+import { id } from './memory-store.ts'
 import type { Entry } from './model.ts'
 import { payloadIdRefs, provenance } from './provenance.ts'
 
@@ -28,13 +29,13 @@ describe('provenance', () => {
 		const store = await createFixtureStore()
 		const contribution = await nth(store, 'truss-auth', 3)
 		const anchor = await store.append('truss-auth', {
-			author: 'impl-writer',
+			author: id('impl-writer'),
 			type: 'truss.arbitration-needed',
 			body: 'again',
 			data: { contributions: [contribution] },
 		})
 		const decision = await store.append('truss-auth', {
-			author: 'spec-writer',
+			author: id('spec-writer'),
 			type: 'truss.decision',
 			body: 'd',
 			parent: anchor.id,
@@ -62,7 +63,7 @@ describe('payloadIdRefs', () => {
 		const target = await nth(store, 'truss-auth', 2)
 		const other = await nth(store, 'truss-auth', 1)
 		const entry = await store.append('coord', {
-			author: 'operator',
+			author: id('operator'),
 			type: 'coord.message',
 			body: 'see',
 			refs: [other, 'gh:spikyuni/cynapse#1'],
