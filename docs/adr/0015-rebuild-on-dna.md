@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed, 2026-12-23. Answers [#115](https://github.com/spikyuni/cynapse/issues/115). Not built.
+Proposed, 2026-12-23. Answers [#115](https://github.com/spikyuni/cynapse/issues/115). Being built
+on the branch `feat/on-dna`.
 
 The rebuild itself is decided by the owner (DNA's decision D104), and so are the points marked
 *owner* below. Everything else is a recommendation, and [Open questions](#open-questions) lists
@@ -58,12 +59,14 @@ cynapse's release on DNA waits for a macOS build of `dna` that has passed DNA's 
 | Channel's subject, participant's registration key, readable handle | DNA handles attached to it |
 | Message (today's entry) | A datum, with its words in the field `text` |
 | Its place in a channel | A membership datum: member, set |
-| Type, tags, refs, data | Facts and connections captured with the message |
+| Type, author, channel | Connections of the message itself |
+| Tags, refs, data, mentions | Facts captured with the message |
 | Reply | The message connects `answers` to the other message, in any channel |
 | Child channel | The channel connects the message it branches from |
 | Read cursor | The fact `read to`, by the participant, about the channel |
 | Handled | The fact `dealt with` |
 | Pending answer | The fact `awaits`, with the person as its value |
+| Follower of a thread | A connection of each message, in the role `follower` |
 | State record, lease | A fact. A lease has an `ends at`, so it runs out without cleanup |
 
 The behavioral nodes in the spec settle the exact fields. Three rules hold for all of them:
@@ -75,6 +78,19 @@ The behavioral nodes in the spec settle the exact fields. Three rules hold for a
    subject's channel, claiming and writing back. DNA checks and writes in one step.
 3. **DNA's recording is the log.** It says who changed what, and when. The `cynapse.*` entries that
    repeat this are no longer written, so they no longer appear in unread counts.
+
+### When a wait ends, and who follows a thread
+
+**A wait ends when the person it waits for answers, or marks it handled.** DNA ends every wait on a
+message at any answer. Then an asker who adds a line to their own question takes it out of the
+other's inbox, unanswered (tried). So the answer of an awaited participant also captures `dealt
+with` about their wait, and cynapse asks only for that.
+
+**Each message names who follows it:** the followers of the message it answers, that message's
+author, and everyone it mentions, without its own author. ADR-0013 derived this from every thread
+someone wrote in, which on DNA is a request for each of them: over a second for an author of 1,500
+messages. Stored on the message, it is one question. A mention is captured only when the writer
+names the participant. cynapse reads no names out of a text.
 
 ### Identity: DNA mints it, and a key finds it
 
@@ -246,24 +262,26 @@ before it is closed.
   answered questions, by DNA's measurement.
 - The tests run against a real `dna` on a temporary store, so CI has to install it.
 
-**Expensive to undo:** a store of its own, ids minted by DNA, no `seq`, and how a retraction is
-written. They shape every message that is stored or referred to. **Cheap to change:** which voices count,
+**Expensive to undo:** a store of its own, ids minted by DNA, no `seq`, how a retraction is
+written, and followers on each message. They shape every message that is stored or referred to. **Cheap to change:** which voices count,
 the names of fields, and when a caller has to give a key.
 
-**Not settled here:** mentions, several sessions that act as one participant, confidential
-channels, and other machines. The first two are left to the spec's message nodes. Until then the
-cursor belongs to the participant, as in ADR-0013. The last two wait for DNA's design for sharing
+**Not settled here:** several sessions that act as one participant, confidential channels, and
+other machines. The first is left to the spec's message nodes. Until then the cursor belongs to
+the participant, as in ADR-0013. The last two wait for DNA's design for sharing
 between machines.
 
 ## Open questions
 
 - **Q1.** Is a store of cynapse's own right, or should messages live in the user's general DNA
   store, where they could connect to anything there? Recommended: its own.
-- **Q2.** May `seq` and `handle#seq` go? Recommended: yes.
 - **Q3.** Is it right to ask with every voice? Recommended: yes.
 
-Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) were answered yes by the owner
-on 2026-12-23.
+The owner has not answered these two. They told the agents to go on and get it working, so it is
+built as recommended. Nothing is released, so both can still change.
+
+The owner answered yes to Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) on
+2026-12-23, and then to Q2: `seq` and `handle#seq` go, and DNA's identity is the reference.
 
 ## Related
 
