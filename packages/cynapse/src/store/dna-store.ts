@@ -141,6 +141,11 @@ function dealtWith(thing: Id, by: Id): NewDatum {
 	return { connects: { subject: thing, field: 'dealt with', value: by } }
 }
 
+/** A question that finds another replacement of a text, so that two cannot both replace it. */
+function replaced(text: Id): Unless {
+	return { do: 'connecting', connects: [{ to: text, role: 'replaces' }], asked: ASKED }
+}
+
 export class DnaStore implements Store {
 	readonly #net: Network
 	readonly #types = new Map<Id, string>()
@@ -386,7 +391,7 @@ export class DnaStore implements Store {
 						...handles.flatMap((handle, i) => aliasDatums(handle, '#channel', `h${i}`)),
 					],
 				})
-				return this.#channel(keys.channel as Id)
+				return this.#toChannel(await this.#requireRecord(keys.channel as Id), undefined, true)
 			} catch (error) {
 				if (!isRefusal(error, 'already-there')) throw error
 				id = identity ? await this.#byHandle(identity) : undefined
@@ -765,10 +770,12 @@ export class DnaStore implements Store {
 			['author', entry.author, input.author],
 			['type', entry.type, input.type],
 			['parent', message.parent, parent],
-			['body', entry.body, input.body ?? ''],
+			// An edited entry no longer holds what was first written.
+			['body', entry.edited ? (input.body ?? '') : entry.body, input.body ?? ''],
 			['data', entry.data, input.data],
 			['tags', atFirst.sort(), given],
 			['refs', entry.refs, input.refs ?? []],
+			['awaits', [...(entry.awaits ?? [])].sort(), [...new Set(input.awaits ?? [])].sort()],
 			['mentions', [...(entry.mentions ?? [])].sort(), [...new Set(input.mentions ?? [])].sort()],
 		]
 		const field = checks.find(([, stored, given]) => !isDeepStrictEqual(stored, given))?.[0]
@@ -785,36 +792,81 @@ export class DnaStore implements Store {
 		return message ? this.#toEntry(message) : undefined
 	}
 
+	/** Reads a page at a time from where the query starts, and stops when `limit` is met. */
 	async entries(ref: string, query: EntryQuery = {}): Promise<Entry[]> {
 		const id = await this.#requireChannelId(ref)
+		const { words } = await this.#net.boot()
 		let filter: ViewFilter = query
 		if (query.view) {
 			const view = (await this.views(id)).find((v) => v.name === query.view)
 			if (!view) throw new CynapseError(`no view named "${query.view}" on channel ${ref}`, { code: 'not_found' })
 			filter = mergeFilters(view.filter, query)
 		}
-		let entries = await this.#toEntries(await this.#messages(id))
-		if (query.fromSummary) {
-			const summary = [...entries].reverse().find((e) => e.type === 'cynapse.summary' && !e.deleted)
-			if (summary) entries = entries.slice(entries.indexOf(summary))
+		const record = await this.#requireRecord(id)
+		const root = query.root ? (await this.#requireMessage(query.root)).id : undefined
+		const reader = query.unreadFor ? await this.#author(query.unreadFor) : undefined
+		const summary = query.fromSummary ? await this.#latestSummary(id) : undefined
+
+		// Where to start: the latest of what was asked for. All of these leave themselves out.
+		const starts = [
+			query.after === undefined ? undefined : (await this.#requireMessage(query.after)).id,
+			reader ? record.cursors.get(reader) : undefined,
+		].filter((start): start is Id => start !== undefined)
+		let after = starts.sort(byOrder).at(-1)
+
+		const wanted = (e: Entry) =>
+			(query.includeDeleted || !e.deleted) &&
+			matches(e, filter) &&
+			(!query.unreadFor || e.author !== query.unreadFor) &&
+			(!root || e.id === root || e.root === root)
+		const limit = query.limit ?? Number.POSITIVE_INFINITY
+		const found: Entry[] = []
+		// The summary itself comes first, unless the query starts past it.
+		if (summary && (!after || byOrder(summary.id, after) > 0)) {
+			const entry = await this.#toEntry(summary, record.handle)
+			if (wanted(entry)) found.push(entry)
+			after = summary.id
 		}
-		if (!query.includeDeleted) entries = entries.filter((e) => !e.deleted)
-		entries = entries.filter((e) => matches(e, filter))
-		if (query.after !== undefined) {
-			const after = (await this.#requireMessage(query.after)).id
-			entries = entries.filter((e) => byOrder(e.id, after) > 0)
+		let from: string | undefined
+		while (found.length < limit) {
+			const { sets } = await this.#net.ask({
+				do: 'members',
+				set: id,
+				fields: this.#messageFields(words),
+				...(after ? { after } : {}),
+				...(query.includeDeleted ? {} : { without: [{ role: words.retracted }] }),
+				part: { most: Math.min(PAGE, Math.max(limit, 20)), ...(from ? { from } : {}) },
+				asked: ASKED,
+			})
+			const part = sets[0]
+			for (const member of part?.members ?? []) {
+				const message = this.#toMessage(member, byField(member.state ?? []), member.recording, words)
+				const entry = await this.#toEntry(message, record.handle)
+				if (wanted(entry)) found.push(entry)
+				if (found.length === limit) break
+			}
+			if (!part?.more || !part.next) break
+			from = part.next
 		}
-		if (query.unreadFor) {
-			const reader = await this.#author(query.unreadFor)
-			const cursor = (await this.#requireRecord(id)).cursors.get(reader)
-			entries = entries.filter((e) => e.author !== query.unreadFor && (!cursor || byOrder(e.id, cursor) > 0))
-		}
-		if (query.root) {
-			const root = (await this.#requireMessage(query.root)).id
-			entries = entries.filter((e) => e.id === root || e.root === root)
-		}
-		if (query.limit) entries = entries.slice(0, query.limit)
-		return query.metaOnly ? entries.map(headerOf) : entries
+		return query.metaOnly ? found.map(headerOf) : found
+	}
+
+	/** The newest `cynapse.summary` of a channel that still says something. */
+	async #latestSummary(channelId: Id): Promise<Message | undefined> {
+		const { words } = await this.#net.boot()
+		const { answers } = await this.#net.ask({
+			do: 'connecting',
+			connects: [
+				{ to: channelId, role: words.channel },
+				{ to: await this.#type('cynapse.summary'), role: words['entry type'] },
+			],
+			without: [{ role: words.retracted }],
+			part: { from: 'last', most: 1 },
+			asked: ASKED,
+		})
+		const found = answers[0]?.datums.at(-1)
+		const message = found ? await this.#requireMessage(found.id) : undefined
+		return message && !message.erased ? message : undefined
 	}
 
 	async search(query: SearchQuery = {}): Promise<Entry[]> {
@@ -832,35 +884,71 @@ export class DnaStore implements Store {
 	 * before, and withdrawing the replacement undoes it (ADR-0015).
 	 */
 	async retractEntry(entryId: string, author: string): Promise<Entry> {
-		const message = await this.#requireMessage(entryId)
-		if (message.erased || isRetraction(message.text)) return this.#toEntry(message)
 		const { words } = await this.#net.boot()
+		const by = await this.#author(author)
+		// An edit can get in between the read and the write. The words it wrote are retracted then.
+		for (let attempt = 1; ; attempt++) {
+			const message = await this.#requireMessage(entryId)
+			if (message.erased || isRetraction(message.text)) return this.#toEntry(message)
+			const text = message.text as Fact
+			try {
+				await this.#net.ask({
+					do: 'capture',
+					// No permission check: no caller can be verified, so DNA's record of who did it is the record.
+					by,
+					unless: [replaced(text.id)],
+					datums: [
+						{ content: REMOVED, connects: { replaces: text.id, subject: message.id, field: 'text' } },
+						{ connects: { [words.retracted]: message.id } },
+						// It would otherwise go on waiting in someone's inbox.
+						...message.awaits.map((wait) => ({ connects: { withdraws: wait.id } })),
+						// A retracted answer answers nothing, so the wait it ended starts again.
+						...(await this.#waitsEndedBy(message)).map((fact) => ({ connects: { withdraws: fact } })),
+					],
+				})
+				return this.#toEntry(await this.#requireMessage(entryId))
+			} catch (error) {
+				if (!isRefusal(error, 'already-there') || attempt === 3) throw error
+			}
+		}
+	}
+
+	async editEntry(entryId: string, change: { body: string }, author: string): Promise<Entry> {
+		const message = await this.#requireLive(entryId, 'edited')
 		const text = message.text as Fact
+		if (text.content === change.body) return this.#toEntry(message)
+		if (change.body === REMOVED) {
+			throw new CynapseError(`the body ${REMOVED} marks a retraction; retract the entry instead`, {
+				code: 'invalid_input',
+			})
+		}
 		try {
 			await this.#net.ask({
 				do: 'capture',
-				// No permission check: no caller can be verified, so DNA's record of who did it is the record.
 				by: await this.#author(author),
-				// An edit or another retraction that came first wins, so no words come back.
-				unless: [
-					{
-						do: 'connecting',
-						connects: [{ to: text.id, role: 'replaces' }],
-						without: [{ role: 'withdraws' }],
-						asked: ASKED,
-					},
-				],
-				datums: [
-					{ content: REMOVED, connects: { replaces: text.id, subject: message.id, field: 'text' } },
-					{ connects: { [words.retracted]: message.id } },
-					// It would otherwise go on waiting in someone's inbox.
-					...message.awaits.map((wait) => ({ connects: { withdraws: wait.id } })),
-				],
+				unless: [replaced(text.id)],
+				datums: [{ content: change.body, connects: { replaces: text.id, subject: message.id, field: 'text' } }],
 			})
 		} catch (error) {
 			if (!isRefusal(error, 'already-there')) throw error
+			await this.#requireLive(entryId, 'edited')
+			throw new CynapseError(`${message.id} was edited by someone else; read it and edit again`, {
+				code: 'edit_conflict',
+			})
 		}
 		return this.#toEntry(await this.#requireMessage(entryId))
+	}
+
+	/** The `dealt with` facts that writing this message captured about the waits it answered. */
+	async #waitsEndedBy(message: Message): Promise<Id[]> {
+		if (!message.parent) return []
+		const parent = await this.#requireMessage(message.parent)
+		const ended: Id[] = []
+		for (const wait of parent.awaits.filter((w) => w.connects.value?.[0] === message.author)) {
+			const dealt = (await this.#connecting(wait.id, 'subject')) as (Datum & { recording: { id: Id } | null })[]
+			ended.push(...dealt.filter((fact) => fact.recording?.id === message.recording).map((fact) => fact.id))
+		}
+		return ended
 	}
 
 	async restoreEntry(entryId: string, author: string): Promise<Entry> {
@@ -886,6 +974,12 @@ export class DnaStore implements Store {
 
 	async #erase(message: Message, author: string): Promise<EraseResult> {
 		const { words, self } = await this.#net.boot()
+		// The mark says the entry says nothing now, so reads and conditions pass it by.
+		await this.#net.ask({
+			do: 'capture',
+			by: await this.#author(author),
+			datums: [{ connects: { [words.retracted]: message.id } }],
+		})
 		const answer = await this.#net.ask({
 			do: 'erase',
 			datums: [message.id],
@@ -975,7 +1069,7 @@ export class DnaStore implements Store {
 		const id = await this.#requireChannelId(ref)
 		const reader = await this.#author(participant)
 		const record = await this.#requireRecord(id)
-		const target = entryId ? (await this.#requireMessage(entryId)).id : await this.#newest(id)
+		const target = entryId ? (await this.#requireMessage(entryId)).id : (await this.#newest(id))?.id
 		let cursor = record.cursors.get(reader)
 		// A cursor only moves forward; re-reading old entries must not mark newer ones unread.
 		if (target && (!cursor || byOrder(target, cursor) > 0)) {
@@ -1104,14 +1198,14 @@ export class DnaStore implements Store {
 		if (since === undefined) {
 			const { last } = await this.#net.ask({ do: 'about' })
 			const channels = await Promise.all(
-				(await this.#records()).map(async (record) => this.#change(record, await this.#newest(record.id))),
+				(await this.#records()).map(async (record) => this.#change(record, (await this.#newest(record.id))?.id)),
 			)
 			return { token: writeToken((last as { id: Id }).id), channels: channels.sort(byHandle) }
 		}
 		const { changed, point } = await this.#changedSince(readToken(since))
 		const records = (await this.#records()).filter((r) => changed.has(r.id))
 		const channels = await Promise.all(
-			records.map(async (record) => this.#change(record, await this.#newest(record.id))),
+			records.map(async (record) => this.#change(record, (await this.#newest(record.id))?.id)),
 		)
 		return { token: writeToken(point), channels: channels.sort(byHandle) }
 	}
@@ -1283,15 +1377,36 @@ export class DnaStore implements Store {
 		return this.#toChannel(await this.#requireRecord(id), as)
 	}
 
-	async #toChannel(record: ChannelRecord, as?: string): Promise<Channel> {
-		const messages = await this.#messages(record.id)
-		const live = messages.filter((m) => !m.erased && !isRetraction(m.text))
-		const last = messages.at(-1)
+	/**
+	 * A channel with its counts. None of them needs more than a page of its messages, and a
+	 * channel just created has none.
+	 */
+	async #toChannel(record: ChannelRecord, as?: string, created = false): Promise<Channel> {
+		const reader = as === undefined ? undefined : await this.#author(as)
+		const { words } = await this.#net.boot()
+		let entries = 0
+		let more = false
+		let last: DnaMember | undefined
 		let unread: number | undefined
-		if (as !== undefined) {
-			const reader = await this.#author(as)
-			const cursor = record.cursors.get(reader)
-			unread = live.filter((m) => m.author !== reader && (!cursor || byOrder(m.id, cursor) > 0)).length
+		if (!created) {
+			const { sets } = await this.#net.ask({
+				do: 'members',
+				set: record.id,
+				without: [{ role: words.retracted }],
+				part: { most: UNREAD_CAP },
+				asked: ASKED,
+			})
+			entries = (sets[0]?.members ?? []).filter((m) => m.gone !== 'erased').length
+			more = sets[0]?.more === true
+			last = await this.#newest(record.id)
+		}
+		if (reader) {
+			unread = created ? 0 : (await this.#countUnread(record.id, record.cursors.get(reader), reader)).count
+		}
+		const pinned: Id[] = []
+		for (const id of record.pinned) {
+			const message = await this.#findMessage(id)
+			if (message && !message.erased && !isRetraction(message.text)) pinned.push(id)
 		}
 		const { info } = record
 		const members = await Promise.all(
@@ -1315,11 +1430,12 @@ export class DnaStore implements Store {
 			refs: record.refs,
 			traits: info.traits,
 			lifecycle: record.lifecycle,
-			pinned: record.pinned.filter((id) => live.some((m) => m.id === id)),
+			pinned,
 			conventions: info.conventions,
 			stats: {
-				entries: live.length,
-				...(last ? { last: last.id, lastAt: last.createdAt } : {}),
+				entries,
+				...(more ? { more } : {}),
+				...(last ? { last: last.id, lastAt: last.recording?.at ?? '' } : {}),
 				...(unread === undefined ? {} : { unread }),
 			},
 			createdAt: record.createdAt,
@@ -1348,28 +1464,24 @@ export class DnaStore implements Store {
 
 	// ── messages ────────────────────────────────────────────────────────────────
 
-	async #messages(channelId: Id): Promise<Message[]> {
-		const { words } = await this.#net.boot()
-		const members = await this.#members(channelId, [
-			'text',
-			words.data,
-			words.refs,
-			words.tag,
-			'dealt with',
-			'awaits',
-			'mentions',
-		])
-		return members.map((m) => this.#toMessage(m, byField(m.state ?? []), m.recording?.at, m.recording?.id, words))
+	#messageFields(words: Words): Id[] {
+		return ['text', words.data, words.refs, words.tag, 'dealt with', 'awaits', 'mentions']
 	}
 
-	async #newest(channelId: Id): Promise<Id | undefined> {
+	async #messages(channelId: Id): Promise<Message[]> {
+		const { words } = await this.#net.boot()
+		const members = await this.#members(channelId, this.#messageFields(words))
+		return members.map((m) => this.#toMessage(m, byField(m.state ?? []), m.recording, words))
+	}
+
+	async #newest(channelId: Id): Promise<DnaMember | undefined> {
 		const { sets } = await this.#net.ask({
 			do: 'members',
 			set: channelId,
 			part: { from: 'last', most: 1 },
 			asked: ASKED,
 		})
-		return sets[0]?.members.at(-1)?.id
+		return sets[0]?.members.at(-1)
 	}
 
 	async #findMessage(id: string): Promise<Message | undefined> {
@@ -1380,7 +1492,7 @@ export class DnaStore implements Store {
 			| undefined
 		if (!datum?.connects[words.channel]) return undefined
 		const { state } = await this.#net.ask({ do: 'state', thing: datum.id, asked: ASKED })
-		return this.#toMessage(datum, byField(state), datum.recording?.at, datum.recording?.id, words)
+		return this.#toMessage(datum, byField(state), datum.recording, words)
 	}
 
 	async #requireMessage(id: string): Promise<Message> {
@@ -1397,13 +1509,7 @@ export class DnaStore implements Store {
 		return message
 	}
 
-	#toMessage(
-		datum: Datum,
-		facts: Map<Id, Fact[]>,
-		at: string | undefined,
-		recording: Id | undefined,
-		words: Words,
-	): Message {
+	#toMessage(datum: Datum, facts: Map<Id, Fact[]>, recording: { id: Id; at: string } | null, words: Words): Message {
 		const { connects } = datum
 		return {
 			id: datum.id,
@@ -1412,8 +1518,8 @@ export class DnaStore implements Store {
 			author: connects[words.author]?.[0] as Id,
 			parent: connects.answers?.[0],
 			thread: connects[words.thread]?.[0],
-			createdAt: at ?? '',
-			recording: recording ?? '',
+			createdAt: recording?.at ?? '',
+			recording: recording?.id ?? '',
 			text: newest(facts.get('text')),
 			erased: datum.gone === 'erased',
 			data: newest(facts.get(words.data)),
@@ -1443,6 +1549,11 @@ export class DnaStore implements Store {
 		const mentions = hidden
 			? []
 			: await Promise.all(message.mentions.map((m) => this.#name(m.connects.value?.[0] as Id)))
+		const text = message.text
+		const edited =
+			!hidden && text?.connects.replaces
+				? { at: text.recording.at, by: await this.#name(text.recording.by) }
+				: undefined
 		let deleted: Entry['deleted']
 		if (message.erased) deleted = { erased: true, ...(await this.#erasure(message.id)) }
 		else if (retracted) {
@@ -1463,6 +1574,7 @@ export class DnaStore implements Store {
 			...(awaits.length ? { awaits } : {}),
 			...(mentions.length ? { mentions } : {}),
 			createdAt: message.createdAt,
+			...(edited ? { edited } : {}),
 			...(deleted ? { deleted } : {}),
 		}
 	}
@@ -1722,7 +1834,12 @@ function parse<T>(content: unknown): T {
 }
 
 function noDatum(error: unknown): undefined {
-	if (isRefusal(error, 'no-datum') || isRefusal(error, 'another-store') || isRefusal(error, 'not-an-identity')) {
+	if (
+		isRefusal(error, 'no-datum') ||
+		isRefusal(error, 'another-store') ||
+		isRefusal(error, 'not-an-identity') ||
+		isRefusal(error, 'not-held')
+	) {
 		return undefined
 	}
 	throw error

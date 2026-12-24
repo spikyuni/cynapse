@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Command } from 'commander'
@@ -6,6 +6,7 @@ import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { runLoadTest, runLoadWorker } from '../dev/load.js'
 import { seed } from '../dev/seed.js'
 import { output } from '../output.js'
+import { stopService } from '../store/network.js'
 import { openStore, resolveStorePath } from '../store/open.js'
 import { parseInteger } from './context.js'
 
@@ -26,7 +27,8 @@ export function registerDev(program: Command): void {
 				)
 			}
 			const db = explicit ?? resolveStorePath()
-			// With its door and lock gone too, the next command starts a service on a new store.
+			// With its service stopped and its door and lock gone, the next command makes a new store.
+			if (opts.reset && existsSync(db)) stopService(db)
 			if (opts.reset)
 				for (const suffix of ['', '-wal', '-shm', '.door', '.lock']) rmSync(`${db}${suffix}`, { force: true })
 			const store = openStore({ path: db })
@@ -55,9 +57,9 @@ export function registerDev(program: Command): void {
 		.option('--writers <n>', 'concurrent writer processes', '12')
 		.option('--entries <n>', 'entries per writer', '200')
 		.action(async (opts, command: Command) => {
-			// Never the real store: a load test gets --db or a fresh temp file.
-			const db =
-				command.optsWithGlobals<{ db?: string }>().db ?? join(mkdtempSync(join(tmpdir(), 'cynapse-load-')), 'load.dna')
+			// Never the real store: a load test gets --db or a fresh temp file, whose service is stopped after.
+			const given = command.optsWithGlobals<{ db?: string }>().db
+			const db = given ?? join(mkdtempSync(join(tmpdir(), 'cynapse-load-')), 'load.dna')
 			const report = await runLoadTest({
 				db,
 				writers: parseInteger(opts.writers, '--writers'),
@@ -65,6 +67,7 @@ export function registerDev(program: Command): void {
 				// Re-run this same CLI, however it was launched (built, or from source under tsx).
 				workerCommand: [process.execPath, ...process.execArgv, process.argv[1] as string],
 			})
+			if (!given) stopService(db)
 			output({ db, ...report }, () =>
 				[
 					`${report.writers} writers × ${report.entriesPerWriter} entries = ${report.totalEntries} in ${report.elapsedMs} ms (${report.entriesPerSecond}/s)`,

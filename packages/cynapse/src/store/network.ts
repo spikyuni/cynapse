@@ -3,6 +3,7 @@
  * writes its things with (ADR-0015). Only `src/store/` talks to DNA.
  */
 
+import { spawnSync } from 'node:child_process'
 import { type Answers, type Asked, type Dna, DnaError, dna, type Id, type Requests } from '@cyberuni/dna'
 import { CynapseError } from '../cli-error.js'
 
@@ -33,7 +34,7 @@ type OwnWord = (typeof SINGLE)[number] | (typeof MANY)[number] | (typeof ROLES)[
 export type Words = Record<OwnWord, Id>
 
 /** Refusals a caller handles itself. Every other one is turned into a CynapseError. */
-const HANDLED = new Set(['already-there', 'another-store', 'not-an-identity', 'name-in-use', 'no-datum'])
+const HANDLED = new Set(['already-there', 'another-store', 'not-an-identity', 'name-in-use', 'no-datum', 'not-held'])
 
 export interface NetworkOptions {
 	/** The store file. */
@@ -131,6 +132,15 @@ export class Network {
 		const { sets } = await this.ask({ do: 'members', set: root as Id, asked: ASKED })
 		return Object.fromEntries((sets[0]?.members ?? []).map((word) => [String(word.content), word.id])) as Words
 	}
+}
+
+/**
+ * Stops the service that holds a store, before its files are removed: a service goes on after
+ * they are gone. DNA's client has no request for this, so it asks the program.
+ */
+export function stopService(path: string, program = process.env.DNA_PROGRAM ?? 'dna'): void {
+	// With no `dna`, or no service, there is nothing to stop.
+	spawnSync(program, ['--store', path, 'service', 'stop'])
 }
 
 export function isRefusal(error: unknown, cause: DnaError['cause']): error is DnaError {

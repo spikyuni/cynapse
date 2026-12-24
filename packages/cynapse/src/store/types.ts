@@ -97,7 +97,10 @@ export interface Anchor {
 
 export interface ChannelStats {
 	/** Entries that were not retracted. */
+	/** How many entries say something, counted to 100. */
 	entries: number
+	/** There are more than `entries` counts. */
+	more?: boolean
 	/** The newest entry's id. */
 	last?: string
 	lastAt?: string
@@ -163,6 +166,8 @@ export interface Entry {
 	awaits?: string[]
 	/** The participants this entry names. They follow its thread. */
 	mentions?: string[]
+	/** Present when the body was changed after the entry was written. */
+	edited?: { at: string; by: string }
 	/** When DNA recorded it. */
 	createdAt: string
 	/**
@@ -451,6 +456,11 @@ export interface Store {
 	 * write, so of two racing writers at most one lands. A retracted entry does not count.
 	 */
 	appendUnless(ref: string, input: AppendInput, unless: EntryMatch): Promise<ConditionalAppend>
+	/**
+	 * Changes the body. Refused with `deleted` on a retracted or erased entry, and with
+	 * `edit_conflict` when another edit got there first.
+	 */
+	editEntry(entryId: string, change: { body: string }, author: string): Promise<Entry>
 	entry(entryId: string): Promise<Entry | undefined>
 	entries(ref: string, query?: EntryQuery): Promise<Entry[]>
 	search(query?: SearchQuery): Promise<Entry[]>

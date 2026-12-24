@@ -19,6 +19,7 @@ export function entryDetail(entry: Entry): string {
 	]
 	if (entry.deleted) lines.push(deletedText(entry))
 	if (entry.parent) lines.push(`parent: ${entry.parent}  root: ${entry.root}`)
+	if (entry.edited) lines.push(`edited: by ${entry.edited.by} at ${entry.edited.at}`)
 	if (entry.awaits) lines.push(`awaits: ${entry.awaits.join(', ')}`)
 	if (entry.mentions) lines.push(`mentions: ${entry.mentions.join(', ')}`)
 	if (entry.tags.length) lines.push(`tags: ${entry.tags.join(', ')}`)

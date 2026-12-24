@@ -117,6 +117,21 @@ export function registerEntry(program: Command): void {
 		})
 
 	entry
+		.command('edit <entry>')
+		.description('change the body of an entry (needs --as)')
+		.option('--body <text>', 'the new Markdown body')
+		.option('--body-file <path>', 'read the body from a file, or - for stdin')
+		.action(async (id: string, opts, command: Command) => {
+			const author = actor(command)
+			const body = opts.bodyFile ? readBodyFile(opts.bodyFile as string) : (opts.body as string | undefined)
+			if (body === undefined) throw new CynapseError('pass --body or --body-file', { exitCode: EXIT_USAGE })
+			await withStore(command, async (store) => {
+				const edited = await store.editEntry(id, { body }, author)
+				output(edited, () => `edited ${edited.id} in ${edited.channel}`)
+			})
+		})
+
+	entry
 		.command('restore <entry>')
 		.description('undo a retraction (needs --as)')
 		.action(async (id: string, _opts, command: Command) => {

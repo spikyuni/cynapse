@@ -37,6 +37,24 @@ describe('when a wait ends', () => {
 		expect(await waitingOn('bob')).toEqual(['q'])
 	})
 
+	it('starts again when the answer is retracted, and ends again when it is restored', async () => {
+		const question = await say('ann', 'q', { awaits: ['bob', 'carl'] })
+		const answer = await say('carl', 'a', { parent: question.id })
+		await store.retractEntry(answer.id, 'carl')
+		expect(await waitingOn('carl')).toEqual(['q'])
+		expect(await waitingOn('bob')).toEqual(['q'])
+		await store.restoreEntry(answer.id, 'carl')
+		expect(await waitingOn('carl')).toEqual([])
+	})
+
+	it('stays ended by a second answer when the first is retracted', async () => {
+		const question = await say('ann', 'q', { awaits: ['bob'] })
+		const first = await say('bob', 'a', { parent: question.id })
+		await say('bob', 'b', { parent: question.id })
+		await store.retractEntry(first.id, 'bob')
+		expect(await waitingOn('bob')).toEqual([])
+	})
+
 	it("ends the owner's wait when they set cynapse.handled, and brings it back when they remove it", async () => {
 		await store.registerAddress({ handle: 'bob-inbox', type: 't.inbox', title: 'Bob', author: 'bob', owner: 'bob' })
 		const question = await say('ann', 'q', { awaits: ['bob', 'carl'] }, 'bob-inbox')

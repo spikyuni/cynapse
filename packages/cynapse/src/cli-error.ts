@@ -74,6 +74,7 @@ const DEFAULT_HELP: Record<string, string> = {
 	invalid_handle: 'use letters, digits and . _ / : - in a channel handle, starting with a letter or digit',
 	subject_taken: 'use the channel that subject already keys: `cynapse channel resolve`',
 	invalid_input: 'change the value the message names; `cynapse <command> --help` shows what it takes',
+	edit_conflict: 'read the entry with `cynapse entry show <entry>`, then edit it again',
 	deleted: 'restore a retracted entry with `cynapse entry restore <entry>`; an erased one is gone',
 	port_in_use: 'pass --port <n> to pick another port',
 	gui_not_installed: 'install it next to cynapse: npm install -g @spikyuni/cynapse-gui',

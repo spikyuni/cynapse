@@ -574,6 +574,15 @@ describe('cynapse entry delete and channel delete', () => {
 	const note = (body: string) =>
 		json('--as', 'alice', 'entry', 'append', 'auth', '--type', 'note', '--body', body, '--tag', 'x.t', '--data', '{}')
 
+	it('edits the body of an entry', async () => {
+		const sent = await note('one')
+
+		expect(await cli('--as', 'bob', 'entry', 'edit', sent.id, '--body', 'two')).toBe(`edited ${sent.id} in auth`)
+
+		expect(await json('entry', 'show', sent.id)).toMatchObject({ body: 'two', edited: { by: 'bob' } })
+		await expect(cli('--as', 'bob', 'entry', 'edit', sent.id)).rejects.toMatchObject({ exitCode: EXIT_USAGE })
+	})
+
 	it('retracts one entry, hiding it from entry list, and restores it', async () => {
 		const sent = await note('secret')
 

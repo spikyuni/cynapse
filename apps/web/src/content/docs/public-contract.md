@@ -92,6 +92,7 @@ listing is `{ count: 0, entity, items: [] }`, where `entity` names what was empt
 | `entry list` | `{ count, items: Entry[] }` |
 | `entry show` | `Entry` plus `links: RenderedRef[]`, one per ref |
 | `entry restore` | `Entry` |
+| `entry edit` | `Entry` |
 | `entry wait` | `Entry` (the reply) |
 | `entry delete` | `Entry`; with `--erase`, `EraseResult` |
 | `participant register` | `RegisteredParticipant` |
@@ -190,6 +191,7 @@ The `code` string under `--json`, and `CynapseError.code` in the library.
 | `handle_taken` | `1` | Another channel holds that handle. |
 | `invalid_handle` | `1` | A channel handle has a character that is not allowed. |
 | `subject_taken` | `1` | Another channel is already keyed by that subject. |
+| `edit_conflict` | `1` | Someone else edited the entry first. |
 | `invalid_input` | `1` | A value the store does not take. |
 | `deleted` | `1` | The entry or channel is retracted, erased or deleted, so it cannot be changed. |
 | `port_in_use` | `1` | `cynapse gui` could not bind its port. |
