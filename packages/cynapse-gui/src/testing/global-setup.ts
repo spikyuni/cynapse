@@ -1,9 +1,9 @@
 /**
- * Every test run has its own DNA folder, so no test touches the user's: DNA keeps its
- * services listed under `$XDG_DATA_HOME/dna`. The services that tests start are stopped
- * when the run ends. The same as cynapse's own `src/testing/global-setup.ts`.
+ * Every test run has its own DNA folder, so no test touches the user's. A service goes on
+ * after the run, so each one that a test started is stopped when the run ends.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,27 +12,16 @@ export default function setup(): () => void {
 	process.env.XDG_DATA_HOME = data
 	process.env.CYNAPSE_HOME = join(data, 'cynapse')
 	return () => {
-		stopServices(join(data, 'dna', 'services'))
+		stopServices(data)
 		rmSync(data, { recursive: true, force: true, maxRetries: 5 })
 	}
 }
 
+/** A store with a service has a door beside it. */
 function stopServices(folder: string): void {
-	for (const name of list(folder)) {
-		try {
-			const listed = JSON.parse(readFileSync(join(folder, name), 'utf8')) as { Unix: number[] }
-			const store = Buffer.from(listed.Unix).toString()
-			process.kill((JSON.parse(readFileSync(`${store}.door`, 'utf8')) as { process: number }).process)
-		} catch {
-			// The service already stopped, or its store went with its test.
-		}
-	}
-}
-
-function list(folder: string): string[] {
-	try {
-		return readdirSync(folder)
-	} catch {
-		return []
+	for (const name of readdirSync(folder, { recursive: true, encoding: 'utf8' })) {
+		if (!name.endsWith('.door')) continue
+		const store = join(folder, name.slice(0, -'.door'.length))
+		spawnSync(process.env.DNA_PROGRAM ?? 'dna', ['--store', store, 'service', 'stop'], { stdio: 'ignore' })
 	}
 }
