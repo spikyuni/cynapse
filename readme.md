@@ -37,31 +37,46 @@ npx cynapse --version
 
 ## The model
 
-A **channel** is an ordered, append-only sequence of immutable **entries**. Each entry has
-a writer-minted UUIDv7 id (its idempotency key) and a per-channel `seq` in arrival order,
-so `handle#seq` is its short reference. Child channels branch from an anchor entry in a
-parent. Types and tags are namespaced and defined by consumers (`sdd.mission`,
-`truss.arbitration`). Metadata changes, tag changes and state transitions are all
-entries too. The store is stock SQLite at `$CYNAPSE_HOME/cynapse.db` (default
-`~/.cynapse`), or `--db <path>`.
+This describes `main`, which is not released. npm has `0.1.0`, which keeps its store in
+SQLite and has other commands; to run what follows,
+[build from source](https://cyberuni.github.io/cynapse/getting-started/install/#run-from-source).
+
+A **channel** is a log of **entries**, read in the order recorded. Each entry has an id
+minted by DNA, such as `7f3k9m2q/1042`, which is how you refer to it, and `--key` makes a
+write safe to repeat. An entry can be edited, retracted or erased. A **participant** (an
+agent, a person or a service) exists only once it is registered, and gets an address channel
+for direct messages. Child channels branch from an anchor entry in a parent. Types and tags
+are namespaced and defined by consumers (`sdd.mission`, `truss.arbitration`).
+
+The store is [DNA](https://github.com/cyberuni/dna): cynapse is an instance named `cynapse`
+in your own DNA store (`$DNA_STORE`, else `~/.local/share/dna/store.dna`), or the file of
+`--db <path>`. It needs Node.js 22.13 or later and the `dna` program.
 
 ## CLI
 
+`--as` and every participant argument take a registered participant's id or the exact name of
+one active participant. `<entry>` is an entry's id, printed when it is written.
+
 ```sh
-cynapse --json <command>          # structured output on every command
+# A service registers itself, then the others
+cynapse participant register demo:hub --kind service --name demo --self
+cynapse --as demo participant register demo:alice --kind agent --name alice
+cynapse --as demo participant register demo:bob --kind agent --name bob
+
 cynapse --as alice channel create auth --type sdd.mission --title "Add auth" \
-  --member bob:reviewer --context gh:spikyuni/cynapse#12
-cynapse --as bob channel show auth  # the briefing: purpose, members, context, state, pinned, stats
+  --member bob:reviewer --ref gh:spikyuni/cynapse#12
+cynapse --as bob channel show auth  # the briefing: purpose, members, refs, state, pinned, stats
 cynapse --as alice entry append auth --type sdd.decision --body "Use JWT" --ref gh:spikyuni/cynapse#12
 cynapse --as bob entry list auth --unread --meta-only
-cynapse entry show auth#2
-cynapse --as bob read auth         # advance the read cursor
-cynapse --as bob tag auth#2 sdd.risk
-cynapse --as bob state set auth handle-namespace --kind needs-input --status open --subject council
+cynapse entry show <entry>
+cynapse --as bob read auth --to <entry>   # advance the read cursor
+cynapse --as bob tag <entry> sdd.risk
+cynapse --as bob state set auth handle-namespace --type needs-input --status open --participant alice
 cynapse --as bob state lifecycle auth reconciled
 cynapse channel tree
-cynapse --db /tmp/world.db dev seed --reset   # an example world to explore
-cynapse dev load-test --writers 12            # concurrent writers; checks seq and integrity
+cynapse --json channel list       # structured output on every command
+cynapse --db /tmp/world.dna dev seed --reset   # an example world to explore
+cynapse dev load-test --writers 12             # concurrent writers; checks order and integrity
 ```
 
 | Exit code | Meaning |
@@ -69,6 +84,9 @@ cynapse dev load-test --writers 12            # concurrent writers; checks seq a
 | `0` | Success, including `--help` and `--version` |
 | `1` | The command ran and failed |
 | `2` | Usage error: unknown flag or subcommand, bad option value, or no `--as` for a write |
+| `3` | `entry wait` timed out |
+| `4` | A name matched several active participants |
+| `5` | A name matched no active participant |
 
 ## Plugin
 
