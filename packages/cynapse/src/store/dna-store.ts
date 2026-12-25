@@ -8,6 +8,8 @@
  * - A subject key, a registration key, a readable handle and a retry key are DNA handles.
  *   DNA does not force a handle to be unique, so whatever must exist once is captured
  *   `unless` its handle is there.
+ * - The store is the user's, and holds other things too. So each handle starts with `cynapse:`,
+ *   and what a question finds may be someone else's.
  *
  * DNA records who captured each datum and when, so no change is written a second time as a log.
  */
@@ -320,7 +322,7 @@ export class DnaStore implements Store {
 				connects: { subject: '#channel', field, ...more },
 			})
 			const handles = [`channel:${input.handle}`, ...(identity ? [identity] : [])]
-			const unless: Unless[] = handles.map((handle) => ({ do: 'handle', handle, asked: ASKED }))
+			const unless: Unless[] = handles.map(taken)
 			try {
 				const { keys } = await this.#net.ask({
 					do: 'capture',
@@ -416,7 +418,7 @@ export class DnaStore implements Store {
 				await this.#net.ask({
 					do: 'capture',
 					by,
-					unless: [{ do: 'handle', handle: key, asked: ASKED }],
+					unless: [taken(key)],
 					datums: [
 						{ content: JSON.stringify(subjectOf(subject)), connects: { subject: id, field: words['subject key'] } },
 						...aliasDatums(key, id, 'h'),
@@ -502,16 +504,16 @@ export class DnaStore implements Store {
 		const record = await this.#requireRecord(id)
 		if (record.handle === handle) return this.#channel(id)
 		const { words } = await this.#net.boot()
-		const taken = () => new CynapseError(`channel handle "${handle}" is already taken`, { code: 'handle_taken' })
+		const refused = () => new CynapseError(`channel handle "${handle}" is already taken`, { code: 'handle_taken' })
 		const key = `channel:${handle}`
 		const holder = await this.#byHandle(key)
-		if (holder && holder !== id) throw taken()
+		if (holder && holder !== id) throw refused()
 		const old = record.facts.get(words.handle)
 		try {
 			await this.#net.ask({
 				do: 'capture',
 				by,
-				...(holder ? {} : { unless: [{ do: 'handle' as const, handle: key, asked: ASKED }] }),
+				...(holder ? {} : { unless: [taken(key)] }),
 				datums: [
 					{ content: handle, connects: { subject: id, field: words.handle, ...follows(old) } },
 					{ content: record.handle, connects: { subject: id, field: words.alias } },
@@ -519,7 +521,7 @@ export class DnaStore implements Store {
 				],
 			})
 		} catch (error) {
-			if (isRefusal(error, 'already-there')) throw taken()
+			if (isRefusal(error, 'already-there')) throw refused()
 			throw error
 		}
 		return this.#channel(id)
@@ -675,7 +677,7 @@ export class DnaStore implements Store {
 			const { keys } = await this.#net.ask({
 				do: 'capture',
 				by: author,
-				unless: [...(handle ? [{ do: 'handle' as const, handle, asked: ASKED }] : []), ...unless],
+				unless: [...(handle ? [taken(handle)] : []), ...unless],
 				datums: [
 					{
 						key: 'message',
@@ -1108,21 +1110,27 @@ export class DnaStore implements Store {
 
 	async awaiting(participant: string): Promise<Entry[]> {
 		const reader = await this.#author(participant)
-		const { answers } = await this.#net.ask({
-			do: 'connecting',
-			connects: [
-				{ to: reader, role: 'value' },
-				{ to: 'awaits', role: 'field' },
-			],
-			// A wait ends once the one it waits for has dealt with it.
-			without: [{ role: 'subject', connects: [{ role: 'field', to: 'dealt with' }] }],
-			part: { most: PAGE },
-			asked: ASKED,
-		})
-		const ids = [...new Set((answers[0]?.datums ?? []).map((wait) => wait.connects.subject?.[0] as Id))]
-		const messages = await Promise.all(ids.sort(byOrder).map((id) => this.#requireMessage(id)))
-		const waiting = messages.filter((m) => !m.erased)
-		return this.#toEntries(waiting)
+		const ids = new Set<Id>()
+		let from: string | undefined
+		for (;;) {
+			const { answers } = await this.#net.ask({
+				do: 'connecting',
+				connects: [
+					{ to: reader, role: 'value' },
+					{ to: 'awaits', role: 'field' },
+				],
+				// A wait ends once the one it waits for has dealt with it.
+				without: [{ role: 'subject', connects: [{ role: 'field', to: 'dealt with' }] }],
+				part: { most: PAGE, ...(from ? { from } : {}) },
+				asked: ASKED,
+			})
+			for (const wait of answers[0]?.datums ?? []) ids.add(wait.connects.subject?.[0] as Id)
+			if (!answers[0]?.more || !answers[0].next) break
+			from = answers[0].next
+		}
+		// Something else in the store can wait for the same participant, and is no entry.
+		const found = await Promise.all([...ids].sort(byOrder).map((id) => this.#findMessage(id)))
+		return this.#toEntries(found.filter((message) => message !== undefined && !message.erased) as Message[])
 	}
 
 	async wait(entryId: string, options: WaitOptions): Promise<Entry> {
@@ -1591,7 +1599,7 @@ export class DnaStore implements Store {
 			const { keys } = await this.#net.ask({
 				do: 'capture',
 				by,
-				unless: [{ do: 'handle', handle, asked: ASKED }],
+				unless: [taken(handle)],
 				datums: [
 					{ key: 'who' },
 					{ connects: { member: '#who', set: words.participants } },
@@ -1640,7 +1648,7 @@ export class DnaStore implements Store {
 				const { keys } = await this.#net.ask({
 					do: 'capture',
 					by: self,
-					unless: [{ do: 'handle', handle, asked: ASKED }],
+					unless: [taken(handle)],
 					datums: [{ key: 'type', content: type }, ...aliasDatums(handle, '#type', 'h')],
 				})
 				id = keys.type as Id
@@ -1666,7 +1674,7 @@ export class DnaStore implements Store {
 
 	async #byHandle(handle: string): Promise<Id | undefined> {
 		await this.#net.boot()
-		return (await this.#net.ask({ do: 'handle', handle, asked: ASKED })).datums[0]
+		return (await this.#net.ask(taken(handle))).datums[0]
 	}
 
 	async #get(ids: Id[]) {
@@ -1735,8 +1743,13 @@ export class DnaStore implements Store {
 }
 
 /** The datums that attach a handle to `of`. */
+/** The question who holds one of cynapse's handles, which starts with `cynapse:` in the store. */
+function taken(handle: string) {
+	return { do: 'handle' as const, handle: `cynapse:${handle}`, asked: ASKED }
+}
+
 function aliasDatums(handle: string, of: string, key: string): NewDatum[] {
-	return [{ key, content: handle }, { connects: { alias: `#${key}`, of } }]
+	return [{ key, content: `cynapse:${handle}` }, { connects: { alias: `#${key}`, of } }]
 }
 
 function follows(old: Fact[] | undefined): Record<string, Id[]> {

@@ -24,7 +24,7 @@ addressed, notice what arrived, and keep the registry true to what actually runs
 | --- | --- |
 | Actors | The runtime, registered as a `service`; the agents it runs |
 | Goal | Every active participant the runtime registered is one it runs, and new entries reach the right session |
-| Preconditions | Every process the runtime starts uses the same `CYNAPSE_HOME` |
+| Preconditions | Every process the runtime starts uses the same DNA store |
 | Result | Running sessions and durable roles are active; ended sessions are retired, with their history kept |
 
 **Main flow**
@@ -117,7 +117,7 @@ reviewer asked `scout-7f3a` a question.
 registering the retired key revives it:
 
 ```console
-$ CYNAPSE_DB="$(mktemp -d)/cynapse.dna" node lifecycle.mjs
+$ CYNAPSE_DB="$(mktemp -d)/store.dna" node lifecycle.mjs
 retired scout-7f3a
 scout-7f3a: unknown_address
 scout-7f3a  demo.ask  Status of the crawl?

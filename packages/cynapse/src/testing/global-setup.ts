@@ -17,7 +17,7 @@ export default function setup(): () => void {
 	}
 	const data = mkdtempSync(join(tmpdir(), 'cynapse-dna-data-'))
 	process.env.XDG_DATA_HOME = data
-	process.env.CYNAPSE_HOME = join(data, 'cynapse')
+	delete process.env.DNA_STORE
 	return () => {
 		stopServices(join(data, 'dna', 'services'))
 		rmSync(data, { recursive: true, force: true, maxRetries: 5 })

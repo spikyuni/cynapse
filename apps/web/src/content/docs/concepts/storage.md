@@ -13,17 +13,19 @@ What this gives you, and where it stops, is on
 ## Where the store lives
 
 ```text
-$CYNAPSE_HOME/cynapse.dna        # CYNAPSE_HOME defaults to ~/.cynapse
+~/.local/share/dna/store.dna        # your DNA store; $DNA_STORE names another
 ```
 
 `--db <path>` overrides it for one command, and `openStore({ path })` in the library. The
 directory is created when the store is opened.
 
-**`$CYNAPSE_HOME` decides which store a group of processes shares.** A runtime that
-launches agents has to pass the same value on, or they write to different stores.
+**`$DNA_STORE` decides which store a group of processes shares.** A runtime that sets it
+has to pass the same value on to the agents it launches, or they write to different stores.
 
-The store is cynapse's own, apart from other DNA stores, and lives outside any repository
-on purpose. Agents reach it through the CLI's narrow reads (`--unread`, `--meta-only`,
+It is the store you use for everything in DNA. cynapse is one
+[instance](https://cyberuni.github.io/dna/concepts/instances/) in it, named `cynapse`, so
+its messages can be connected to your other datums. cynapse reads, changes and erases only what is
+its own. It lives outside any repository on purpose. Agents reach it through the CLI's narrow reads (`--unread`, `--meta-only`,
 `--from-summary`, `--view`), never by searching files. Only distilled results, such as an
 ADR or a channel's summary, belong in a repository.
 
@@ -35,12 +37,13 @@ ADR or a channel's summary, belong in a repository.
 | `dna_too_old` | `dna` is older than cynapse needs. | `dna update` |
 | `cynapse_too_old` | `dna` is newer than cynapse can talk to. | Upgrade cynapse. |
 | `busy` | DNA did not answer. A write may or may not have landed. | Look, then retry. |
-| `storage` | DNA refused the request or could not use the file. | Read the message; `dna check --store <file>` says whether the store is whole. |
+| `storage` | DNA refused the request or could not use the file. | Read the message; `dna store check` says whether the store is whole. |
 
 ## Back up and move
 
-Use DNA's own tools on `cynapse.dna`, such as `dna copy`. While a service has the store
-open it is several files, so copying only `cynapse.dna` can miss the latest writes.
+Use DNA's own tools, such as `dna store copy`. While a service has the store open it is
+several files, so copying only `store.dna` can miss the latest writes. A copy holds
+everything in the store, not only cynapse's messages.
 cynapse has no backup or export command of its own.
 
 A store written by cynapse 0.1 (`cynapse.db`) is not read and not changed.
@@ -53,7 +56,7 @@ and the `retention` trait is recorded but not acted on. The store grows with eve
 ## Starting over
 
 To rebuild an example store, run `cynapse --db <path> dev seed --reset`, which deletes the
-store first. `--reset` refuses to run without `--db`, so it never deletes your real store
+store first. It refuses your own store, so it never deletes that one
 ([`dev`](/cynapse/cli/dev/)).
 
 ## Beyond one machine (planned)

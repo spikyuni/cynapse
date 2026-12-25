@@ -149,7 +149,7 @@ pnpm verify                     # lint + build + typecheck + test + knip
 pnpm build                      # compile to dist/
 pnpm cynapse dev --help         # run the CLI from source (tsx)
 pnpm web dev                    # run the docs site locally
-pnpm seed [--reset]             # seed the example world into the database the GUI reads
+pnpm seed [--reset]             # seed the example world into the store $CYNAPSE_GUI_DB names
 pnpm gui dev                    # run the Council's viewer from source (see packages/cynapse-gui/README.md)
 pnpm cynapse dev gui            # `cynapse gui` from source, on the built cynapse-gui (pnpm build first)
 ```

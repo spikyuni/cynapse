@@ -1,6 +1,6 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { openStore, seed } from 'cynapse'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createApi } from './api.ts'
@@ -12,7 +12,7 @@ let db: string
 beforeAll(async () => {
 	// Inside the run's own DNA folder, which the global setup removes after stopping the
 	// services. Removing the store here first would leave its service running.
-	dir = mkdtempSync(join(process.env.CYNAPSE_HOME ? dirname(process.env.CYNAPSE_HOME) : tmpdir(), 'store-'))
+	dir = mkdtempSync(join(process.env.XDG_DATA_HOME ?? tmpdir(), 'store-'))
 	db = join(dir, 'cynapse.dna')
 	const store = openStore({ path: db })
 	await seed(store)

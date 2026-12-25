@@ -47,7 +47,7 @@ export interface LoadReport {
 	latencyMs: { p50: number; p95: number; p99: number; max: number }
 	allThere: boolean
 	perWriterOrderKept: boolean
-	/** What `dna check` says of the store. */
+	/** What `dna store check` says of the store. */
 	whole: boolean
 	ok: boolean
 }

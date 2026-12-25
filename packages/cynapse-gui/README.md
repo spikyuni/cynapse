@@ -18,23 +18,21 @@ cynapse gui --port 8080 --no-open
 ```
 
 `cynapse gui` reads the same store as every other cynapse command (`--db`, else
-`$CYNAPSE_HOME/cynapse.dna`, `~/.cynapse/cynapse.dna` by default). Without this package
+your own DNA store). Without this package
 installed, it says how to install it.
 
 ### From this repository
 
 ```sh
 # From the repository root: seed the example world, then start the GUI on it.
+export CYNAPSE_GUI_DB=/tmp/demo.dna
 pnpm seed
 pnpm gui dev              # http://127.0.0.1:5173
 ```
 
-Both read the same store: `CYNAPSE_GUI_DB`, else cynapse's own path. `pnpm seed`
-creates it and refuses one that already has channels. `--reset` deletes and rebuilds the
-store, so it only works on one you name: it refuses cynapse's own path. To keep the
-example apart from your own cynapse store, point `CYNAPSE_GUI_DB` elsewhere for both:
-`CYNAPSE_GUI_DB=/tmp/cynapse.dna pnpm seed --reset`, then
-`CYNAPSE_GUI_DB=/tmp/cynapse.dna pnpm gui dev`.
+Both use the store that `CYNAPSE_GUI_DB` names. `pnpm seed` creates it, refuses one that
+already has channels, and with `--reset` deletes and rebuilds it. It refuses your own DNA
+store. Without `CYNAPSE_GUI_DB`, `pnpm gui dev` reads your own store.
 
 `pnpm gui build && pnpm gui start` serves the built UI and the API on one port
 (`PORT`, default 4173). `pnpm gui screenshots [url]` captures every view from a

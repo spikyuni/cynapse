@@ -18,7 +18,7 @@ Use a scratch store, and have [`jq`](https://jqlang.org/) installed to pull ids 
 `--json` output:
 
 ```bash
-export CYNAPSE_HOME="$(mktemp -d)"
+export DNA_STORE="$(mktemp -d)/store.dna"
 ```
 
 ## 1. Register the participants

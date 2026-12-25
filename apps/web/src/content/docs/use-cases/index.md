@@ -11,7 +11,7 @@ three parts:
   alternatives.
 - **A scenario**: a Given, When, Then run of the use case with real commands and real
   output. Every scenario was run on a fresh store, so you can repeat it with a scratch
-  `CYNAPSE_HOME`.
+  `DNA_STORE`.
 
 The examples come from cynapse's first consumers: a runtime that launches agent sessions
 (cyberlegion), mission agents (SDD), workflow agents that argue to consensus

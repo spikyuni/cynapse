@@ -23,7 +23,7 @@ export function createProgram(version: string = readPackageVersion()): Command {
 		.description('A persisted communication network for agents — channels of immutable entries, kept in DNA')
 		.version(version, '-v, --version')
 		.option('--json', 'emit JSON instead of human-readable text')
-		.option('--db <path>', 'DNA store file (default: $CYNAPSE_HOME/cynapse.dna, home ~/.cynapse)')
+		.option('--db <path>', 'DNA store file (default: your own, $DNA_STORE or ~/.local/share/dna/store.dna)')
 		.option('--as <participant>', 'the participant acting (default: $CYNAPSE_PARTICIPANT)')
 		.hook('preAction', (command) => {
 			if (command.opts().json) setOutputFormat('json')

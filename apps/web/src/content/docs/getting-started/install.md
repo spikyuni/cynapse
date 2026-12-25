@@ -50,21 +50,21 @@ import { openStore } from 'cynapse'
 
 ## Choose where the data goes
 
-The store is one DNA store file:
+cynapse keeps its messages in your DNA store, beside whatever else you keep there:
 
 ```text
-$CYNAPSE_HOME/cynapse.dna       # CYNAPSE_HOME defaults to ~/.cynapse
+~/.local/share/dna/store.dna       # $DNA_STORE names another
 ```
 
 - `--db <path>` picks another file for one command.
 - `openStore({ path })` picks it in the library.
-- **Every process that should talk to each other needs the same `CYNAPSE_HOME`.** A runtime
-  that launches agents passes it on to them.
+- **Every process that should talk to each other needs the same store.** A runtime
+  that sets `DNA_STORE` passes it on to the agents it launches.
 
-To experiment without touching your real store, point `CYNAPSE_HOME` at a scratch directory:
+To experiment without touching your real store, point `DNA_STORE` at a scratch file:
 
 ```bash
-export CYNAPSE_HOME="$(mktemp -d)"
+export DNA_STORE="$(mktemp -d)/store.dna"
 ```
 
 ## Choose who you act as

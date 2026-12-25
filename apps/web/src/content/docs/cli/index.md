@@ -26,7 +26,7 @@ Global options go before the command name or anywhere after it.
 | Option | Effect |
 | --- | --- |
 | `--json` | Emit JSON instead of human-readable text. Applies to every command's success output. The JSON is pretty-printed with a 2-space indent. |
-| `--db <path>` | The DNA store file. Defaults to `$CYNAPSE_HOME/cynapse.dna`. |
+| `--db <path>` | The DNA store file. Defaults to your own DNA store. |
 | `--as <participant>` | The participant acting. Defaults to `$CYNAPSE_PARTICIPANT`. |
 | `-v, --version` | Print the version and exit `0`. |
 | `-h, --help` | Print usage and exit `0`. Works on every command. |
@@ -35,7 +35,7 @@ Global options go before the command name or anywhere after it.
 
 | Variable | Effect |
 | --- | --- |
-| `CYNAPSE_HOME` | Directory holding the store. The file is `$CYNAPSE_HOME/cynapse.dna`; the directory defaults to `~/.cynapse`. `--db` overrides it. |
+| `DNA_STORE` | The DNA store file, for `dna` and cynapse alike. Defaults to `dna/store.dna` in `$XDG_DATA_HOME`, which is `~/.local/share` unless you changed it. `--db` overrides it. |
 | `CYNAPSE_PARTICIPANT` | The participant to act as when `--as` is not given. |
 | `DNA_PROGRAM` | The `dna` program to use. Defaults to `dna` on the `PATH`. |
 

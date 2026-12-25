@@ -33,8 +33,8 @@ call, so a missing or old `dna` program fails there, with `no_dna` or `dna_too_o
 
 ### `resolveStorePath(env?)` → `string`
 
-`$CYNAPSE_HOME/cynapse.dna`, where `CYNAPSE_HOME` defaults to `~/.cynapse`. `env` defaults to
-`process.env`.
+The user's own DNA store, found as `dna` finds it: `$DNA_STORE`, else `dna/store.dna` in
+`$XDG_DATA_HOME`, which defaults to `~/.local/share`. `env` defaults to `process.env`.
 
 ## References
 

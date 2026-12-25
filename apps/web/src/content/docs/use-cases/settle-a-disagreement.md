@@ -127,7 +127,7 @@ await store.close()
 **Then** only the first ruling lands, and the second call returns it:
 
 ```console
-$ node ruling.mjs "$CYNAPSE_HOME/cynapse.dna"
+$ node ruling.mjs "$DNA_STORE"
 true f0g30vth/168
 false f0g30vth/168 Minor: the indicator is visible to users.
 ```

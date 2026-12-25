@@ -75,7 +75,7 @@ Paths are relative to `~/code/cyberuni/` unless they start with `cynapse/`.
 | I13 | Smaller. Retracting is undoable, and DNA records who did it. An erase still removes a decision's words, by anyone |
 | M1 | Partly. A reply is found in any channel. Waiting for anything at all is still not there, though DNA can do it |
 | M4 | A claim that runs out was tried on DNA and works. cynapse has no command for it yet |
-| M9 | `dna copy` and `dna check` back a store up and check it. Retention is still unused |
+| M9 | `dna store copy` and `dna store check` back a store up and check it. Retention is still unused |
 | M10 | Editing is built. `search` is still not a command |
 | M11 | Unchanged: sessions that act as one participant share one cursor |
 | M12 | Waits for DNA's design for sharing between machines |

@@ -35,7 +35,7 @@ Save this as `runtime.mjs`. The sections below explain each step.
 ```js
 import { CynapseError, HANDLED_TAG, openStore } from 'cynapse'
 
-// 1. Open the store. Without a path it opens $CYNAPSE_HOME/cynapse.dna.
+// 1. Open the store. Without a path it opens your own DNA store.
 const store = openStore({ path: process.env.CYNAPSE_DB })
 
 // 2. Register the runtime itself, then the agents it runs.
@@ -110,7 +110,7 @@ await store.close()
 Run it against a scratch store:
 
 ```console
-$ CYNAPSE_DB="$(mktemp -d)/cynapse.dna" node runtime.mjs
+$ CYNAPSE_DB="$(mktemp -d)/store.dna" node runtime.mjs
 sent ecm5bneg/149 to reviewer
 reviewer: 1 new for ecm5bneg/88; wake it
 reply: Yes, after lunch.
@@ -123,8 +123,8 @@ what already exists.
 ## 1. Open the store
 
 `openStore({ path })` returns a `Store`, creating the directory if needed. Nothing is read
-or written until the first call. Without `path`, it uses `$CYNAPSE_HOME/cynapse.dna`.
-Agents the runtime launches must use the same file, so pass `CYNAPSE_HOME` on to them.
+or written until the first call. Without `path`, it uses your own DNA store.
+Agents the runtime launches must use the same file, so when you set `DNA_STORE`, pass it on to them.
 `await store.close()` when you are done.
 
 ## 2. Register participants

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -384,18 +384,27 @@ describe('cynapse state', () => {
 })
 
 describe('cynapse dev seed', () => {
-	it('refuses --reset without an explicit --db, leaving the default database alone', async () => {
-		vi.stubEnv('CYNAPSE_HOME', dir)
-		const home = join(dir, 'cynapse.dna')
-		writeFileSync(home, 'real data')
+	// The default store is the user's own, with whatever else they keep in DNA.
+	it.each([
+		['with no --db', () => []],
+		['with no --db, to reset', () => ['--reset']],
+		['named by --db', (own: string) => ['--db', own]],
+		['named by --db, to reset', (own: string) => ['--db', own, '--reset']],
+		['named by --db through a link, to reset', (_: string, link: string) => ['--db', link, '--reset']],
+	])("refuses the user's own store %s, and leaves it alone", async (_, args) => {
+		const own = join(dir, 'own.dna')
+		const link = join(dir, 'link.dna')
+		writeFileSync(own, 'real data')
+		symlinkSync(own, link)
+		vi.stubEnv('DNA_STORE', own)
 		const error = await createProgram('0.0.0')
-			.parseAsync(['node', 'cynapse', 'dev', 'seed', '--reset'])
+			.parseAsync(['node', 'cynapse', 'dev', 'seed', ...args(own, link)])
 			.catch((e: unknown) => e)
+		vi.unstubAllEnvs()
 		expect(error).toBeInstanceOf(CynapseError)
 		expect((error as CynapseError).exitCode).toBe(EXIT_USAGE)
 		expect((error as CynapseError).message).toMatch(/--db/)
-		expect(readFileSync(home, 'utf8')).toBe('real data')
-		vi.unstubAllEnvs()
+		expect(readFileSync(own, 'utf8')).toBe('real data')
 	})
 
 	it('rebuilds an explicit --db with --reset', async () => {

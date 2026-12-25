@@ -66,7 +66,7 @@ const DEFAULT_HELP: Record<string, string> = {
 	invalid_token: 'pass a token printed by `cynapse changes`, or call `cynapse changes` without --since to start over',
 	foreign_token: 'call `cynapse changes` without --since to start over against this store',
 	busy: 'DNA did not answer; look whether the write landed, then run the command again',
-	storage: 'run `dna check --store <file>` on $CYNAPSE_HOME/cynapse.dna, and free disk space if the disk is full',
+	storage: 'run `dna store check`, and free disk space if the disk is full',
 	no_dna: 'install DNA: curl -fsSL https://cyberuni.github.io/dna/install.sh | sh',
 	dna_too_old: 'update DNA: dna update',
 	cynapse_too_old: 'update cynapse: npm install -g cynapse@latest',

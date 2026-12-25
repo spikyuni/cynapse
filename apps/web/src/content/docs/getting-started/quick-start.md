@@ -10,10 +10,10 @@ and poll for changes. It takes about five minutes.
 ## Before you start
 
 [Install](/cynapse/getting-started/install/) the CLI and the `dna` program, then point
-cynapse at a scratch directory so you don't write to your real store:
+cynapse at a scratch store so you don't write to your real store:
 
 ```bash
-export CYNAPSE_HOME="$(mktemp -d)"
+export DNA_STORE="$(mktemp -d)/store.dna"
 ```
 
 Each command below says who acts with `--as`. Alice and Bob don't need to be registered:

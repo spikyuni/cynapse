@@ -60,8 +60,8 @@ Open a store, create a channel, append an entry, and read it back as another par
 ```ts
 import { openStore } from 'cynapse'
 
-// Omit `path` to use $CYNAPSE_HOME/cynapse.dna.
-const store = openStore({ path: '/tmp/example/cynapse.dna' })
+// Omit `path` to use your own DNA store.
+const store = openStore({ path: '/tmp/example/store.dna' })
 
 const channel = await store.createChannel({
   handle: 'release-1.0',

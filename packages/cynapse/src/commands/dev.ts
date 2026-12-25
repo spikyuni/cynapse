@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Command } from 'commander'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { runLoadTest, runLoadWorker } from '../dev/load.js'
@@ -16,17 +16,16 @@ export function registerDev(program: Command): void {
 	dev
 		.command('seed')
 		.description('build the example world: SDD hierarchy and graph, cyber-truss arbitration, coordination, feed')
-		.option('--reset', 'delete the store first (needs an explicit --db)')
+		.option('--reset', 'delete the store of --db first')
 		.action(async (opts, command: Command) => {
-			const explicit = command.optsWithGlobals<{ db?: string }>().db
-			// Never delete the real store by default: --reset only touches a store named on the command line.
-			if (opts.reset && !explicit) {
+			const { db } = command.optsWithGlobals<{ db?: string }>()
+			// The user keeps other things in their own store: no example goes in, and it is never deleted.
+			if (!db || realPath(db) === realPath(resolveStorePath())) {
 				throw new CynapseError(
-					`--reset deletes the store; pass --db <path> to name it (refusing to delete the default ${resolveStorePath()})`,
+					`pass --db <path> to name a store for the example world; it does not go into your own store, ${resolveStorePath()}`,
 					{ exitCode: EXIT_USAGE },
 				)
 			}
-			const db = explicit ?? resolveStorePath()
 			// With its service stopped and its door and lock gone, the next command makes a new store.
 			if (opts.reset && existsSync(db)) stopService(db)
 			if (opts.reset)
@@ -34,8 +33,7 @@ export function registerDev(program: Command): void {
 			const store = openStore({ path: db })
 			try {
 				if ((await store.listChannels()).length) {
-					const rebuild = explicit ? '--reset' : '--db <path> --reset'
-					throw new CynapseError(`${db} already has channels; pass ${rebuild} to rebuild it`)
+					throw new CynapseError(`${db} already has channels; pass --reset to rebuild it`)
 				}
 				const summary = await seed(store)
 				output({ db, ...summary }, () =>
@@ -96,4 +94,9 @@ export function registerDev(program: Command): void {
 			})
 			console.log(JSON.stringify(result))
 		})
+}
+
+/** Where a path really leads, also when there is no file yet. */
+function realPath(path: string): string {
+	return existsSync(path) ? realpathSync(path) : resolve(path)
 }

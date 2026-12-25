@@ -4,9 +4,12 @@ import { dirname, join } from 'node:path'
 import { DnaStore } from './dna-store.js'
 import type { Store } from './types.js'
 
-/** `$CYNAPSE_HOME/cynapse.dna`, where `CYNAPSE_HOME` defaults to `~/.cynapse`. */
+/**
+ * The user's DNA store, found as `dna` finds it: `$DNA_STORE`, else `dna/store.dna` in
+ * `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is one instance in it.
+ */
 export function resolveStorePath(env: NodeJS.ProcessEnv = process.env): string {
-	return join(env.CYNAPSE_HOME || join(homedir(), '.cynapse'), 'cynapse.dna')
+	return env.DNA_STORE || join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'dna', 'store.dna')
 }
 
 export interface OpenStoreOptions {

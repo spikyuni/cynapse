@@ -179,30 +179,34 @@ the separate, explicit action, which erases each message.
 
 ### Existing data: start again
 
-cynapse opens a new store, and leaves `$CYNAPSE_HOME/cynapse.db` where it is (*owner*). It neither imports
+cynapse starts without the old messages, and leaves `$CYNAPSE_HOME/cynapse.db` where it is (*owner*). It neither imports
 nor deletes that file.
 
 An import would date every message to the day of the import, with the real time attached beside
 it, and every view would have to choose between the two. The one store looked at holds mostly
 participant registrations, and cyberlegion registers its live units again when it next syncs.
 
-### The store is cynapse's own file
+### cynapse is an instance in the user's one store
 
-It is `$CYNAPSE_HOME/cynapse.dna`, not the user's general DNA store. In a shared store:
+cynapse makes no store of its own. It sets up an instance named `cynapse` in the user's DNA store
+(*owner*), which it finds as `dna` does: `$DNA_STORE`, else `~/.local/share/dna/store.dna`. So a
+message can be connected to anything else the user keeps there. `$CYNAPSE_HOME` is no longer read, and
+a runtime that sets `$DNA_STORE` passes it on to its agents.
 
-- The right to erase is not limited to messages. An instance that lets `cynapse` erase lets it
-  erase the user's own notes too (tried).
-- Every change wakes whoever waits for messages, also a change that has nothing to do with them
-  (tried).
-- A copy, or later a share with another machine, takes the user's notes and the agents' messages
-  together.
+An instance says how to read a store, and does not fence off a part of it. cynapse keeps to its own
+things itself:
 
-`$CYNAPSE_HOME` still decides which store a runtime and its agents share.
+- Each handle it attaches starts with `cynapse:`. Without that, a handle such as `type:note` of someone
+  else was taken for cynapse's own (tried).
+- What a question finds may be someone else's. A note that awaited a participant made `awaiting` fail
+  (tried), so what is not an entry is left out.
+- It erases only what it has found to be an entry of its own, because the right to erase reaches the whole
+  store (tried).
+- `dev seed` refuses the user's own store, so no example goes into it and `--reset` cannot delete it.
 
-The cost is that a message cannot connect to a datum in another DNA store. It keeps referring to
-outside things by reference shorthand (ADR-0002). Starting apart keeps the choice open: identities
-of two stores never clash, so joining them later is possible in principle, and taking messages out
-of a shared store is harder.
+What it costs: every change in the store wakes whoever waits for a message, who then looks and waits
+on. A copy of the store holds the user's notes and the agents' messages together. Messages cannot be
+moved or deleted as a file.
 
 ### The public contract changes once
 
@@ -267,7 +271,7 @@ before it is closed.
   answered questions, by DNA's measurement.
 - The tests run against a real `dna` on a temporary store, so CI has to install it.
 
-**Expensive to undo:** a store of its own, ids minted by DNA, no `seq`, how a retraction is
+**Expensive to undo:** one shared store, the `cynapse:` handles, ids minted by DNA, no `seq`, how a retraction is
 written, and followers on each message. They shape every message that is stored or referred to. **Cheap to change:** which voices count,
 the names of fields, and when a caller has to give a key.
 
@@ -283,8 +287,8 @@ between machines.
 The owner has not answered this one. They told the agents to go on and get it working, so it is
 built as recommended. Nothing is released, so it can still change.
 
-The owner settled Q1 on 2026-12-24: "cynapse should have one dna store". It is a store of cynapse's
-own, `$CYNAPSE_HOME/cynapse.dna`, not the user's general DNA store.
+The owner settled Q1 on 2026-12-24: "we should not create new store. we should create instances
+within the store".
 
 The owner answered yes to Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) on
 2026-12-23, and then to Q2: `seq` and `handle#seq` go, and DNA's identity is the reference.

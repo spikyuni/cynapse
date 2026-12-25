@@ -13,15 +13,11 @@ with two arbitration rounds, agent coordination with a lease, a change feed, and
 channel. It leaves unread entries and open `needs-input` records waiting for the `council` participant.
 Entries are dated when the seed writes them.
 
-The command refuses to touch a store that already has channels: it fails with exit `1` unless you
-pass `--reset`. `--reset` stops the store's DNA service and deletes the store first, so it needs an
-explicit `--db`: without one it fails with exit `2` and leaves your real store at
-`$CYNAPSE_HOME/cynapse.dna` untouched.
+It needs `--db`, and refuses your own DNA store with exit `2`, also when `--db` names it: that store
+holds whatever else you keep in DNA.
 
-:::caution
-`dev seed` with no `--db` still writes to your real store at `$CYNAPSE_HOME/cynapse.dna`. Pass
-`--db` to a scratch file.
-:::
+The command refuses to touch a store that already has channels: it fails with exit `1` unless you
+pass `--reset`. `--reset` stops the store's DNA service and deletes the store first.
 
 **Usage**
 
@@ -31,7 +27,7 @@ cynapse --db <path> dev seed [--reset]
 
 | Option | Effect |
 | --- | --- |
-| `--reset` | Delete the store first. Requires `--db`. |
+| `--reset` | Delete the store of `--db` first. |
 
 **Examples**
 

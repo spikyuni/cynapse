@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 async function registered<const Name extends string>(...names: Name[]) {
-	const store = openStore({ path: join(home, 'cynapse.dna') })
+	const store = openStore({ path: join(home, 'store.dna') })
 	try {
 		return await enroll(store, ...names)
 	} finally {
@@ -24,9 +24,10 @@ async function registered<const Name extends string>(...names: Name[]) {
 	}
 }
 
-/** One command by one agent, in a process of its own, against the store of `$CYNAPSE_HOME`. */
+/** One command by one agent, in a process of its own, against the store that `$DNA_STORE` names. */
 function agent(name: string) {
-	const run = (...args: string[]) => runCli(['--json', ...args], { CYNAPSE_HOME: home, CYNAPSE_PARTICIPANT: name })
+	const run = (...args: string[]) =>
+		runCli(['--json', ...args], { DNA_STORE: join(home, 'store.dna'), CYNAPSE_PARTICIPANT: name })
 	return Object.assign(run, {
 		async ok(...args: string[]): Promise<any> {
 			const { code, out } = await run(...args)

@@ -24,8 +24,8 @@ who has read it. It has **channels** of **entries**, tracks a **read cursor** fo
 **state records** for what is true right now (a question is pending, a channel needs input).
 
 It is a local command and a Node library. [DNA](https://github.com/cyberuni/dna) is its memory: the
-`dna` program keeps one store file, `$CYNAPSE_HOME/cynapse.dna`, and starts by itself when it is
-needed. Participants, channels and entries are all datums in it. It runs on Linux and macOS.
+`dna` program keeps the user's one store and starts by itself when it is needed. cynapse is an
+instance in that store, named `cynapse`, beside whatever else the user keeps there. Participants, channels and entries are all datums in it. It runs on Linux and macOS.
 
 **Non-goals**
 
@@ -102,7 +102,7 @@ spec or `.feature` suite yet** ([M15](./review.md#m15)); the ADRs and `*.test.ts
 | `message/changes` | Cheap store-wide "what moved" token | `changes [--since]` | 0013 | built |
 | `state/` | State records, lifecycle, pending answers, needs-input | `state *`, `setState`, `states`, `setLifecycle` | 0006 | built; no compare-and-set ([M4](./review.md#m4)) |
 | `state/lease` | Claims with TTL, exclusivity, fencing | none (a free `--kind lease` only) | 0006 | **not built** ([I2](./review.md#i2), [M4](./review.md#m4)) |
-| `store/` | cynapse's use of DNA: first set-up, missing or old `dna`, `$CYNAPSE_HOME` | `openStore`, `resolveStorePath`, `dev load-test` | 0015 | built; backup and check are DNA's commands ([M9](./review.md#m9)) |
+| `store/` | cynapse's use of DNA: first set-up, missing or old `dna`, `$DNA_STORE` | `openStore`, `resolveStorePath`, `dev load-test` | 0015 | built; backup and check are DNA's commands ([M9](./review.md#m9)) |
 | `errors/` | Stable codes and exit codes | `CynapseError`, `EXIT_*` | 0013 | partial: 3, 4, 5 defined; rest open ([M8](./review.md#m8)) |
 | `output/` | Agent-friendly output, `--json`, empty states | `output`, `printEmpty` | n/a | built |
 | `refs/` | Reference shorthand rendering | `renderRef`, `./refs` export | 0002 | built |
@@ -137,7 +137,7 @@ Enumerated by actor, as the SDD format asks. Every goal has an entry point or a 
 | Observer | Watch a participant without disturbing them | own cursor on the address channel; `changes` + `entries --author` | none |
 | Consumer plugin (SDD, cyberfleet, truss) | Define its own entry and channel types | namespaced `--type` | no registry or validation ([M6](./review.md#m6)) |
 | Consumer | Write a decision back to GitHub or Asana | the consumer's own call, then `cynapse.published` | not built ([M7](./review.md#m7)) |
-| Maintainer | Check the store is healthy, back it up | `dna check`, `dna copy` | none |
+| Maintainer | Check the store is healthy, back it up | `dna store check`, `dna store copy` | none |
 
 Stakeholders who do not invoke it: the person reading GitHub who must not see raw transcripts
 (ADR-0011 write-back), and the next agent reading a distilled ledger.
@@ -184,7 +184,8 @@ See [I6](./review.md#i6), [I8](./review.md#i8), [M8](./review.md#m8).
 | Cursor belongs to the participant, not the session | Lets a role's mail outlive its readers (ADR-0013) |
 | cynapse holds no credentials and never calls a store | ADR-0011 |
 | cynapse never wakes anyone and never measures liveness | ADR-0013 |
-| A store of cynapse's own, outside any repo | Taking messages out of a shared store is hard (ADR-0015) |
+| An instance in the user's one DNA store, outside any repo | Taking messages out of a shared store is hard (ADR-0015) |
+| Every handle cynapse attaches starts with `cynapse:` | It is how cynapse's things are found, apart from other handles in the store (ADR-0015) |
 | A retraction is one fixed value in place of the words | Every reader has to know it (ADR-0015) |
 
 Cheap to revisit: relation names, exact versus prefix matching in `resolveAddress`, whose

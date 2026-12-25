@@ -1,6 +1,6 @@
 ---
 title: Public contract
-description: "What a runtime may depend on from the first 0.x release (the Store interface, the exports, the --json shapes, the reserved names, the error and exit codes, and $CYNAPSE_HOME) and what counts as a breaking change."
+description: "What a runtime may depend on from the first 0.x release (the Store interface, the exports, the --json shapes, the reserved names, the error and exit codes, and $DNA_STORE) and what counts as a breaking change."
 ---
 
 A runtime such as cyberlegion depends on cynapse from its first release that is not
@@ -58,7 +58,7 @@ The package also has an entry point of its own, `cynapse/refs` (`renderRef` and 
 | Export | What it is |
 | --- | --- |
 | `openStore` | Opens the store at `resolveStorePath()` or a given path. |
-| `resolveStorePath` | `$CYNAPSE_HOME/cynapse.dna`, defaulting to `~/.cynapse/cynapse.dna`. |
+| `resolveStorePath` | The user's DNA store: `$DNA_STORE`, else `~/.local/share/dna/store.dna`. |
 | `HANDLED_TAG` | `'cynapse.handled'`, the reserved tag. |
 | `REMOVED` | `'cynapse:removed'`, the text a retracted entry has in DNA. |
 | `INSTALL_DNA` | The command that installs DNA. |
@@ -213,13 +213,13 @@ The `code` string under `--json`, and `CynapseError.code` in the library.
 | `port_in_use` | `1` | `cynapse gui` could not bind its port. |
 | `gui_not_installed` | `1` | `cynapse gui` needs `@spikyuni/cynapse-gui` installed. |
 
-## `$CYNAPSE_HOME`
+## `$DNA_STORE`
 
-`$CYNAPSE_HOME` decides which store the CLI and `openStore()` use:
-`$CYNAPSE_HOME/cynapse.dna`, defaulting to `~/.cynapse/cynapse.dna`. It is the only thing
-that makes a runtime and its agents share one store.
+The CLI and `openStore()` use the user's DNA store, found as `dna` finds it: `$DNA_STORE`,
+else `dna/store.dna` in `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is the
+instance named `cynapse` in it. `$CYNAPSE_HOME` is no longer read.
 
-**A runtime that launches agents must pass `$CYNAPSE_HOME` on to them.** If it does not,
+**A runtime that sets `$DNA_STORE` must pass it on to the agents it launches.** If it does not,
 the agents write to a different store from the runtime's, and neither sees the other's
 entries (ADR-0013, item 7). `--db <path>` overrides it for a single command.
 
@@ -237,7 +237,7 @@ From the first release, each of these is a breaking change:
 - Changing who may add or remove a reserved tag, or what deleting an entry or a channel erases.
 - Changing an exit code's value or meaning, or moving an existing failure to a different
   exit code or `code` string.
-- Changing how `$CYNAPSE_HOME` resolves to a store path.
+- Changing how the store path is resolved, or the name of the instance.
 - Releasing a version that cannot open a store an earlier release wrote, from 0.2.0 on.
 
 These are not breaking:
