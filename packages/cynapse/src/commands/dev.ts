@@ -41,7 +41,9 @@ export function registerDev(program: Command): void {
 						`seeded ${db}`,
 						`${summary.channels.length} channels, ${summary.entries} entries, ${summary.participants} participants`,
 						`council: ${summary.councilUnread} unread, ${summary.openNeedsInput} open needs-input`,
-						...summary.channels.map((s) => `  ${s.handle}  ${s.type}  ${s.lifecycle}  ${s.entries} entries`),
+						...summary.channels.map(
+							(s) => `  ${s.handle}  ${s.type}  ${s.lifecycle}  ${s.entries} ${s.entries === 1 ? 'entry' : 'entries'}`,
+						),
 					].join('\n'),
 				)
 			} finally {

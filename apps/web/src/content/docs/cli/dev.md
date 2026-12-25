@@ -44,7 +44,7 @@ council: 47 unread, 2 open needs-input
   …
   init-agent-comms  sdd.initiative  active  3 entries
   epic-store  sdd.epic  active  3 entries
-  epic-viewer  sdd.epic  active  1 entries
+  epic-viewer  sdd.epic  active  1 entry
   …
   m-channel-ids  sdd.mission  active  5 entries
   m-cortex-shell  sdd.mission  active  3 entries
@@ -54,7 +54,7 @@ council: 47 unread, 2 open needs-input
   truss-pagination-arb-2  truss.arbitration  escalated  5 entries
   coord-cynapse  coord.channel  active  6 entries
   feed-cynapse  feed.changes  active  5 entries
-  dm-council-conductor  cynapse.dm  active  1 entries
+  dm-council-conductor  cynapse.dm  active  1 entry
 ```
 
 Then explore as the Council:
