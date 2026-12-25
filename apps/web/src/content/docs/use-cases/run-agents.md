@@ -23,9 +23,9 @@ addressed, notice what arrived, and keep the registry true to what actually runs
 | | |
 | --- | --- |
 | Actors | The runtime, registered as a `service`; the agents it runs |
-| Goal | Every live participant the runtime registered is one it runs, and new entries reach the right session |
-| Preconditions | Every process the runtime starts uses the same `CYNAPSE_HOME` |
-| Result | Running sessions and durable roles are live; ended sessions are retired, with their history kept |
+| Goal | Every active participant the runtime registered is one it runs, and new entries reach the right session |
+| Preconditions | Every process the runtime starts uses the same DNA store |
+| Result | Running sessions and durable roles are active; ended sessions are retired, with their history kept |
 
 **Main flow**
 
@@ -34,26 +34,26 @@ addressed, notice what arrived, and keep the registry true to what actually runs
    role goes to the role's address channel and outlives any session.
 3. It registers each **session** that must be addressable on its own, under a key used only
    once, such as `cyberlegion:unit/<instance id>`.
-4. It polls `changes(since)`. For each channel that moved, it reads the entries after each
+4. It polls `changes(token)`. For each channel that moved, it reads the entries after each
    reader's cursor: the members of the channel. The owner of an address channel is one of them.
 5. It wakes the session that acts for each reader with something new. Which session plays
    a role is the runtime's own record.
 6. When a session ends, the runtime retires its participant.
-7. After a crash, on restart, it lists the live participants it registered and retires
+7. After a crash, on restart, it lists the active participants it registered and retires
    those it no longer runs.
 
 **Alternatives**
 
-- **1a. The runtime registers again on every start.** Registering a live key writes nothing,
+- **1a. The runtime registers again on every start.** Registering an active key changes nothing,
   so this is safe.
 - **3a. A session key is reused.** Registering a retired key revives the same participant,
   with its history and cursors. Give every session its own key; give a role a stable one.
-- **3b. Two live sessions share a name.** Sending to that name fails with exit `4`. Give
+- **3b. Two active sessions share a name.** Sending to that name fails with exit `4`. Give
   sessions unique names, or send to the role.
 - **6a. Mail arrives for a retired session.** Sending by name fails with exit `5`. The
   session's address channel and history stay readable.
 
-There is nothing to keep alive. A participant stays `live` from registration until it is
+There is nothing to keep alive. A participant stays `active` from registration until it is
 retired; cynapse doesn't expire it and doesn't measure whether the session runs.
 
 ## Scenario: a session dies during a crash
@@ -67,14 +67,14 @@ import { CynapseError, openStore } from 'cynapse'
 const store = openStore({ path: process.env.CYNAPSE_DB })
 
 // Start: the runtime registers itself, a durable role, and one participant per session.
-const runtime = store.registerParticipant({ key: 'demo:runtime', kind: 'service', name: 'runtime' }).participant
-const register = (key, name) =>
-  store.registerParticipant({ key, kind: 'agent', name, registeredBy: runtime.id }).participant
-const reviewer = register('demo:role/reviewer', 'reviewer')
-const scoutA = register('demo:unit/7f3a', 'scout-7f3a')
-const scoutB = register('demo:unit/91c2', 'scout-91c2')
+const { participant: runtime } = await store.registerParticipant({ key: 'demo:runtime', kind: 'service', name: 'runtime' })
+const register = async (key, name) =>
+  (await store.registerParticipant({ key, kind: 'agent', name, registeredBy: runtime.id })).participant
+const reviewer = await register('demo:role/reviewer', 'reviewer')
+const scoutA = await register('demo:unit/7f3a', 'scout-7f3a')
+const scoutB = await register('demo:unit/91c2', 'scout-91c2')
 
-store.append(store.resolveAddress('scout-7f3a').channel.id, {
+await store.append((await store.resolveAddress('scout-7f3a')).channel.id, {
   author: reviewer.id,
   type: 'demo.ask',
   body: 'Status of the crawl?',
@@ -82,31 +82,30 @@ store.append(store.resolveAddress('scout-7f3a').channel.id, {
 
 // The runtime crashes and restarts. It still runs scout-91c2; scout-7f3a is gone.
 const running = new Set([runtime.id, reviewer.id, scoutB.id])
-for (const participant of store.participants({ registeredBy: runtime.id, status: 'live' })) {
+for (const participant of await store.participants({ registeredBy: runtime.id, status: 'active' })) {
   if (running.has(participant.id)) continue
-  store.retireParticipant(participant.id, runtime.id)
+  await store.retireParticipant(participant.id, runtime.id)
   console.log(`retired ${participant.name}`)
 }
 
 // A retired session no longer resolves, and its history stays readable.
 try {
-  store.resolveAddress('scout-7f3a')
+  await store.resolveAddress('scout-7f3a')
 } catch (error) {
   if (error instanceof CynapseError) console.log(`scout-7f3a: ${error.code}`)
 }
-const history = store.entries('scout-7f3a', { types: ['cynapse.participant.*', 'demo.*'] })
-console.log(history.map((e) => `${e.channel}#${e.seq} ${e.type}`).join('\n'))
+for (const e of await store.entries('scout-7f3a')) console.log(`${e.channel}  ${e.type}  ${e.body}`)
 
 // The role still resolves, whichever session acts as it.
-console.log(`reviewer -> ${store.resolveAddress('reviewer').channel.handle}`)
+console.log(`reviewer -> ${(await store.resolveAddress('reviewer')).channel.handle}`)
 
-// Registering a live key again writes nothing; registering a retired key revives it.
-const before = store.getChannel('scout-7f3a').stats.lastSeq
-register('demo:unit/91c2', 'scout-91c2')
-const revived = register('demo:unit/7f3a', 'scout-7f3a')
-console.log(`scout-7f3a is ${revived.status} again, same id: ${revived.id === scoutA.id}; seq ${before} -> ${store.getChannel('scout-7f3a').stats.lastSeq}`)
+// Registering an active key again changes nothing; registering a retired key revives it.
+await register('demo:unit/91c2', 'scout-91c2')
+const revived = await register('demo:unit/7f3a', 'scout-7f3a')
+console.log(`scout-7f3a is ${revived.status} again, same id: ${revived.id === scoutA.id}`)
+console.log(`entries in its address channel: ${(await store.entries('scout-7f3a')).length}`)
 
-store.close()
+await store.close()
 ```
 
 **Given** the runtime registered itself, the `reviewer` role and two sessions, and the
@@ -114,21 +113,20 @@ reviewer asked `scout-7f3a` a question.
 
 **When** the runtime restarts running only `scout-91c2`, and retires what it no longer runs.
 
-**Then** `scout-7f3a` stops resolving, its history stays, the role still resolves, and only
-the revival of a retired key writes anything:
+**Then** `scout-7f3a` stops resolving, its history stays, the role still resolves, and
+registering the retired key revives it:
 
 ```console
-$ CYNAPSE_DB="$(mktemp -d)/cynapse.db" node lifecycle.mjs
+$ CYNAPSE_DB="$(mktemp -d)/store.dna" node lifecycle.mjs
 retired scout-7f3a
 scout-7f3a: unknown_address
-scout-7f3a#3 cynapse.participant.registered
-scout-7f3a#4 demo.ask
-scout-7f3a#5 cynapse.participant.retired
+scout-7f3a  demo.ask  Status of the crawl?
 reviewer -> reviewer
-scout-7f3a is live again, same id: true; seq 5 -> 6
+scout-7f3a is active again, same id: true
+entries in its address channel: 1
 ```
 
-The last line shows why session keys must not be reused: the revived `scout-7f3a` is the
+The last lines show why session keys must not be reused: the revived `scout-7f3a` is the
 same participant, with the old question still in its address channel.
 
 For the polling half of the flow, steps 4 and 5, see

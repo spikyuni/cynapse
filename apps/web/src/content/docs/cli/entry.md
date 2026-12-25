@@ -3,21 +3,20 @@ title: entry
 description: Append entries to a channel, list them with filters, and show one.
 ---
 
-An [entry](/cynapse/concepts/entries/) is an immutable record in a channel. Its `seq` is assigned in
-arrival order when it is written, and it is never edited: corrections, tags and pins are new entries
-that point back at it. `<entry>` arguments take an entry UUID or `handle#seq`.
+An [entry](/cynapse/concepts/entries/) is an item in a channel. DNA mints its id when it is written, and
+entries are read in the order recorded. `<entry>` arguments take an entry id.
 
 ## `cynapse entry append`
 
 Append one entry to a channel, authored by `--as` / `$CYNAPSE_PARTICIPANT`. The result names the
-entry by its short reference and its id.
+entry's id and its channel.
 
-Appending is idempotent when you supply `--id`: a retry with the same id and the same payload (channel,
-author, type, parent, body, data, tags, refs) returns the stored entry and writes nothing. The same id
-with a *different* payload fails with an `id_conflict` error, since silently returning the old entry
-would hide the collision. Without `--id`, a UUIDv7 is minted.
+Appending is idempotent when you supply `--key`: a retry with the same key and the same payload (channel,
+author, type, parent, body, data, tags, refs, mentions) returns the stored entry and writes nothing. The
+same key with a *different* payload fails with an `id_conflict` error, since silently returning the old
+entry would hide the collision. Without `--key`, every call writes.
 
-A `--parent` reply must be in the same channel and must not be deleted; otherwise the command fails with
+A `--parent` reply may answer an entry in any channel, but not a retracted or erased one; that fails with
 exit `1`. The entry records the parent and the root of its thread, which
 [`entry list --root`](#cynapse-entry-list) can filter by.
 
@@ -29,14 +28,16 @@ cynapse entry append <channel> --type <type> [options]
 
 | Option | Effect |
 | --- | --- |
-| `--type <type>` | Required. A namespaced entry type, such as `sdd.decision`. The `cynapse.` prefix is the store's own. |
+| `--type <type>` | Required. A namespaced entry type, such as `sdd.decision`. |
 | `--body <text>` | The Markdown body. |
 | `--body-file <path>` | Read the body from a file, or from stdin with `-`. Takes precedence over `--body`. |
 | `--data <json>` | A typed payload as a JSON object. An array, scalar or invalid JSON exits `2`. |
 | `--tag <tag>` | A namespaced tag. Repeatable. |
-| `--ref <ref>` | A [reference shorthand](/cynapse/api/refs/) such as `gh:org/repo#12`, or `handle#seq`. Repeatable. |
-| `--parent <entry>` | The entry this one replies to, in the same channel. |
-| `--id <uuid>` | The entry id, a UUID. Minted (UUIDv7) when absent. |
+| `--ref <ref>` | A [reference shorthand](/cynapse/api/refs/) such as `gh:org/repo#12`. Repeatable. |
+| `--parent <entry>` | The entry this one replies to. |
+| `--awaits <participant>` | Wait for an answer from this participant. Repeatable. |
+| `--mention <participant>` | Name a participant, who then follows the thread. Repeatable. |
+| `--key <key>` | A key for this write, so sending it again writes nothing. |
 
 **Examples**
 
@@ -44,13 +45,13 @@ cynapse entry append <channel> --type <type> [options]
 cynapse --as sdd-conductor entry append notes-2 \
   --type demo.note --body "Cutting the release branch." \
   --tag demo.status --ref gh:spikyuni/cynapse#12
-# appended notes-2#6  01a10a46-3873-70bd-95f6-6cead5578080
+# appended 729s7trf/145 to notes-2
 ```
 
 ```bash
 # A reply, with a typed payload
 cynapse --as council entry append notes-2 --type demo.reply \
-  --body "ack" --parent notes-2#6 --data '{"ok":true}'
+  --body "ack" --parent 729s7trf/145 --data '{"ok":true}'
 ```
 
 ```bash
@@ -59,37 +60,35 @@ git log --oneline -5 | cynapse --as sdd-conductor entry append notes-2 --type de
 ```
 
 ```bash
-# A safe retry: choose the id up front, so running this twice appends once
-cynapse --as sdd-conductor entry append notes-2 --type demo.note --body "once" \
-  --id 01a10a46-3873-70bd-95f6-6cead5578099
+# A safe retry: choose the key up front, so running this twice appends once
+cynapse --as sdd-conductor entry append notes-2 --type demo.note --body "once" --key release-note-1
 ```
 
 ## `cynapse entry send`
 
 Append one entry to a participant's address channel, finding it by name. The name resolves as
-[`participant resolve`](/cynapse/cli/participant/#cynapse-participant-resolve) does: exactly one live
+[`participant resolve`](/cynapse/cli/participant/#cynapse-participant-resolve) does: exactly one active
 participant whose id, name, or address handle or alias matches. It takes the same options as
 [`entry append`](#cynapse-entry-append).
 
-Sending never creates the addressee. A name that matches no live participant fails with
-`unknown_address` (exit `5`), so a typo can't mint a participant; one that matches several fails with
-`ambiguous_address` (exit `4`) and lists the candidates. A participant from before the registry has no
-address channel and can't be sent to. Traffic about a work item belongs on that item's work channel,
-with `entry append`; `send` is for direct traffic.
+A name that matches no active participant fails with `unknown_address` (exit `5`), and one that matches
+several fails with `ambiguous_address` (exit `4`) and lists the candidates. Sending never creates the
+addressee. Traffic about a work item belongs on that item's work channel, with `entry append`; `send` is
+for direct traffic.
 
 A participant owns its address channel and is a member of it with role `owner`, so what is sent shows in
 its [`unread`](/cynapse/cli/read/#cynapse-unread). To read it, run `entry list <handle> --unread` as the owner.
 
 ```bash
 cynapse --as sdd-conductor entry send reviewer --type demo.question --body "Is the spec ready?"
-# sent reviewer#4  01a10a46-…
+# sent 5z7ttkek/158 to reviewer
 ```
 
 ## `cynapse entry list`
 
-List a channel's entries in `seq` order. Filters combine with AND; the values of one repeatable filter
-combine with OR. Each text line is
-`handle#seq  created  author  type  [tags]  ↳parent  first line of body`. When the body is empty the
+List a channel's entries in the order they were recorded. Filters combine with AND; the values of one
+repeatable filter combine with OR. Each text line is
+`id  channel  created  author  type  [tags]  ↳parent  first line of body`. When the body is empty the
 line shows the `data` payload instead, and long summaries are truncated at 100 characters.
 
 **Usage**
@@ -100,7 +99,7 @@ cynapse entry list <channel> [options]
 
 | Option | Effect |
 | --- | --- |
-| `--unread` | Only entries after your read cursor that you did not write, `cynapse.*` metadata entries included. Needs `--as`. See [`read`](/cynapse/cli/read/). |
+| `--unread` | Only entries after your read cursor that you did not write. Needs `--as`. See [`read`](/cynapse/cli/read/). |
 | `--meta-only` | Headers only: no body and no `data`. |
 | `--from-summary` | Start at the latest `cynapse.summary` entry, when the channel has one; otherwise list everything. |
 | `--type <type>` | Only this type, or every type under a prefix with `prefix.*`. Repeatable. |
@@ -110,12 +109,12 @@ cynapse entry list <channel> [options]
 | `--author <participant>` | Only entries by this author. Repeatable. |
 | `--exclude-author <participant>` | Exclude entries by this author. Repeatable. |
 | `--view <name>` | Apply a saved [view](/cynapse/concepts/views/). Fails if the channel has no view of that name. |
-| `--root <entry>` | Only this thread: the root entry and every reply under it. |
-| `--after <seq>` | Only entries with a `seq` greater than this. |
+| `--root <entry>` | Only this thread: the first entry and every reply under it. |
+| `--after <entry>` | Only entries recorded after this one. |
 | `--limit <n>` | At most this many entries. |
-| `--include-deleted` | Include tombstones, entries deleted since they were written. Their line reads `(deleted by <participant>)`. |
+| `--include-deleted` | Include retracted and erased entries. Their line reads `(retracted by <participant>)` or `(erased by <participant>)`. |
 
-`--after` and `--limit` take whole numbers; anything else exits `2`. A view's filter is combined with
+`--limit` takes a whole number; anything else exits `2`. A view's filter is combined with
 the options you pass, so `--view distilled --author alice` narrows the view further.
 
 An empty result prints `0 entries found` (`0 unread entries found` with `--unread`).
@@ -123,13 +122,13 @@ An empty result prints `0 entries found` (`0 unread entries found` with `--unrea
 **Examples**
 
 ```bash
-# Everything that happened in the channel
+# Everything in the channel
 cynapse entry list notes-2
 ```
 
 ```bash
-# What is new for me, without the bookkeeping entries
-cynapse --as council entry list notes-2 --unread --exclude-type 'cynapse.*'
+# What is new for me
+cynapse --as council entry list notes-2 --unread
 ```
 
 ```bash
@@ -138,22 +137,22 @@ cynapse --as council entry list notes-2 --exclude-tag cynapse.handled --exclude-
 ```
 
 ```bash
-# Poll for anything past the last seq I saw
-cynapse --json entry list notes-2 --after 10
+# Poll for anything past the last entry I saw
+cynapse --json entry list notes-2 --after 729s7trf/145
 ```
 
 ```bash
 # A saved view, headers only
 cynapse --as council entry list notes-2 --view only-replies --meta-only
-# notes-2#7  2026-10-05T04:15:37.068Z  council  demo.reply  ↳notes-2#2
-# notes-2#8  2026-10-05T04:15:37.575Z  council  demo.reply
+# 729s7trf/155  notes-2  2026-12-24T11:18:39.032437Z  council  demo.reply  ↳729s7trf/145
 ```
 
 ## `cynapse entry show`
 
 Show one entry in full. Under text output the refs are rendered as Markdown links; under `--json` the
 entry gets an extra `links` array of [`RenderedRef`](/cynapse/api/refs/) objects alongside its fields.
-An unknown entry fails with exit `1`. A deleted entry still shows, with its headers and a `deleted: <time> by <participant>` line.
+An unknown entry fails with exit `1`. A retracted or erased entry still shows, without its content, with a
+`(retracted by <participant>)` or `(erased by <participant>)` line.
 
 **Usage**
 
@@ -164,57 +163,89 @@ cynapse entry show <entry>
 **Examples**
 
 ```bash
-cynapse entry show notes-2#2
+cynapse entry show 729s7trf/145
 ```
 
 ```text
-notes-2#2  cynapse.member.joined  by sdd-conductor
-id: 01a10a46-2861-704a-a14a-ae5a0c0145f3
-created: 2026-10-05T04:15:32.449Z  recorded: 2026-10-05T04:15:32.449Z
-data: {"participant":"sdd-conductor","role":"owner"}
-```
+729s7trf/145  demo.note  by sdd-conductor
+channel: notes-2
+recorded: 2026-12-24T11:18:35.846825Z
+tags: demo.reviewed
+refs: [spikyuni/cynapse#12](https://github.com/spikyuni/cynapse/issues/12)
 
-`created` is when the writer minted the entry (read from its UUIDv7); `recorded` is when it arrived in
-the channel.
+Cutting the release branch.
+```
 
 ## `cynapse entry delete`
 
-Erase one entry's content, on any channel, and leave a tombstone in its place
-([Entries](/cynapse/concepts/entries/#deleting-an-entry)). The tombstone keeps its `seq`, `parent` and
-`root`, so replies still resolve, and the delete is logged as a `cynapse.entry.deleted` entry. The tombstone
-keeps the entry's `type` and `author`; the body, `data`, refs and tags are erased, and any pin on it is
-removed. A deleted entry can't be pinned, tagged or replied to. Needs `--as`, which the log records;
-anyone may delete, since no caller can be verified.
+Retract one entry: its body, `data`, refs and tags are hidden, the replies it awaits end, and its id,
+author, type and thread stay ([Entries](/cynapse/concepts/entries/#retracting-and-erasing)).
+[`entry restore`](#cynapse-entry-restore) undoes it. `entry retract` is another name for the command.
+A retracted or erased entry can't be replied to, tagged, pinned or edited. Needs `--as`; anyone may
+delete, since no caller can be verified.
 
-A `cynapse.*` entry can't be deleted. Deleting a tombstone again prints the entry that logged its delete.
+With `--erase` the content is removed for good, such as a pasted secret. The output also names anything
+that still holds content, and copies of the store that may still hold it.
 
 **Usage**
 
 ```bash
-cynapse --as <participant> entry delete <entry>
+cynapse --as <participant> entry delete <entry> [--erase]
 ```
+
+| Option | Effect |
+| --- | --- |
+| `--erase` | Remove the content for good. It cannot be undone. |
 
 **Examples**
 
 ```bash
-cynapse --as reviewer entry delete reviewer#4
-# deleted reviewer#4  logged reviewer#6
+cynapse --as builder entry delete jba6b2wz/97
+# retracted jba6b2wz/97 in notes-12
+cynapse --as builder entry delete jba6b2wz/97 --erase
+# erased jba6b2wz/97 in notes-12
+```
+
+## `cynapse entry restore`
+
+Undo a retraction. An erased entry fails with `deleted`. Needs `--as`.
+
+```bash
+cynapse --as builder entry restore jba6b2wz/97
+# restored jba6b2wz/97 in notes-12
+```
+
+## `cynapse entry edit`
+
+Change the body of an entry. The entry then carries who edited it and when. A retracted or erased entry
+fails with `deleted`; if someone else edited it first, the command fails with `edit_conflict`, so read it
+and edit again. Needs `--as`.
+
+**Usage**
+
+```bash
+cynapse --as <participant> entry edit <entry> (--body <text> | --body-file <path>)
+```
+
+```bash
+cynapse --as alice entry edit t6cbx990/97 --body "Can a cursor move back?"
+# edited t6cbx990/97 in review-12
 ```
 
 ## `cynapse entry wait`
 
-Wait for an answer. Polls the thread of `<entry>` until an entry arrives after it that someone other
-than you wrote, then prints that reply as [`entry show`](#cynapse-entry-show) does (the entry itself
-under `--json`). The thread is the whole conversation: the root and every reply under it, so you can
+Wait for an answer. It waits until an entry arrives in the thread of `<entry>`, after it, that someone
+other than you wrote, then prints that reply as [`entry show`](#cynapse-entry-show) does (the entry itself
+under `--json`). The thread is the whole conversation: the first entry and every reply under it, so you can
 wait on your own follow-up as well as on the question that started it. Your own entries never count as
 a reply, and replies from before `<entry>` are ignored.
 
-The poll runs in your own process every half second, with no daemon; any other process can write the
-reply. With no reply within `--timeout`, it fails with code `timeout` and exits `3`, so a caller can
-tell "nobody answered yet" from a failure. `--timeout 0` checks once.
+It waits on DNA for changes, and any other process can write the reply. With no reply within `--timeout`,
+it fails with code `timeout` and exits `3`, so a caller can tell "nobody answered yet" from a failure.
+`--timeout 0` checks once.
 
-When "still waiting" must outlive this process, open a `cynapse.awaiting-reply`
-[state record](/cynapse/cli/state/) as well; `entry wait` never resolves one.
+When "still waiting" must outlive this process, ask with `entry append --awaits`, or open a
+[state record](/cynapse/cli/state/); `entry wait` changes neither.
 
 **Usage**
 
@@ -231,15 +262,13 @@ Needs `--as`.
 **Examples**
 
 ```bash
-q=$(cynapse --as alice --json entry append bob-inbox --type note --body "Which token format?" | jq -r .id)
+q=$(cynapse --as alice --json entry send bob --type note --body "Which token format?" | jq -r .id)
 cynapse --as alice entry wait "$q" --timeout 300
-# bob-inbox#7  note  by bob
-# ...
 ```
 
 ```bash
 # Branch on the exit code
-cynapse --as alice entry wait bob-inbox#6 --timeout 60
+cynapse --as alice entry wait "$q" --timeout 60
 case $? in
   0) ;;                          # the reply was printed
   3) echo "no answer yet" ;;

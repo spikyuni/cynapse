@@ -1,108 +1,70 @@
 ---
 title: Storage
-description: "Where the database lives, the SQLite settings behind it, schema versions and migrations, backups, and what comes after one machine."
+description: "Where the store lives, what DNA does for it, the errors it can raise, backups, and what comes after one machine."
 ---
 
-The store is one stock SQLite file, opened through Node's built-in `node:sqlite`. There is
-no daemon and no setup: every CLI command, and every `openStore` call, opens the file,
-works, and closes it. What this gives you, and where it stops, is on
+The store is kept in [DNA](https://github.com/cyberuni/dna), so cynapse needs the `dna`
+program on the `PATH`, or named in `$DNA_PROGRAM`. There is nothing else to set up: the
+first command creates the store, and DNA starts and stops its own service for it
+([ADR-0015](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0015-rebuild-on-dna.md)).
+What this gives you, and where it stops, is on
 [Guarantees and limits](/cynapse/concepts/guarantees/).
 
-## Where the database lives
+## Where the store lives
 
 ```text
-$CYNAPSE_HOME/cynapse.db        # CYNAPSE_HOME defaults to ~/.cynapse
+~/.local/share/dna/store.dna        # your DNA store; $DNA_STORE names another
 ```
 
-`--db <path>` overrides it for one command, and `openStore({ path })` in the library.
-`:memory:` gives a throwaway store. The directory is created on first open.
+`--db <path>` overrides it for one command, and `openStore({ path })` in the library. The
+directory is created when the store is opened.
 
-**`$CYNAPSE_HOME` decides which store a group of processes shares.** A runtime that
-launches agents has to pass the same value on, or they write to different databases.
+**`$DNA_STORE` decides which store a group of processes shares.** A runtime that sets it
+has to pass the same value on to the agents it launches, or they write to different stores.
 
-The database lives outside any repository on purpose. Agents reach it through the CLI's
-narrow reads (`--unread`, `--meta-only`, `--from-summary`, `--view`), never by searching
-files. Only distilled results, such as an ADR or a channel's summary, belong in a
-repository.
+It is the store you use for everything in DNA. cynapse is one
+[instance](https://cyberuni.github.io/dna/concepts/instances/) in it, named `cynapse`, so
+its messages can be connected to your other datums. cynapse reads, changes and erases only what is
+its own. It lives outside any repository on purpose. Agents reach it through the CLI's narrow reads (`--unread`, `--meta-only`,
+`--from-summary`, `--view`), never by searching files. Only distilled results, such as an
+ADR or a channel's summary, belong in a repository.
 
-## How SQLite is set up
+## Errors from DNA
 
-Each connection sets:
-
-| Setting | Value | Effect |
+| Code | When | What to do |
 | --- | --- | --- |
-| `journal_mode` | `WAL` | Readers keep reading while another process writes. |
-| `synchronous` | `NORMAL` | A commit survives a crash of the process. A power loss can lose the latest commits. |
-| `busy_timeout` | 10 000 ms | A write waits up to 10 seconds for another writer, then fails with `database is locked` (code `busy`). |
-| `foreign_keys` | `ON` | Rows can't point at a channel or entry that doesn't exist. |
-| `secure_delete` | `ON` | Freed space is zeroed, so a deleted entry's content doesn't stay in free pages. |
-
-Every write runs under `BEGIN IMMEDIATE`, which takes the store's single write lock before
-it reads anything. A new entry's `seq` is the channel's last `seq` + 1, assigned inside that
-transaction. A metadata change and the `cynapse.*` entry that records it commit together.
-
-Opening the store reads the schema version without a lock, so opening a current database
-doesn't wait behind a writer. Only an open that has migrations to run takes the write lock.
-
-`cynapse dev load-test` checks the ordering under load: concurrent writer processes append
-to one channel, then the test checks that `seq` has no gaps or repeats and runs SQLite's
-`integrity_check`. It held with 32 writer processes.
-
-## Schema version and migrations
-
-The database records its schema version in `PRAGMA user_version`. Opening a store reads
-it, and when it is behind, takes the write lock, reads it again, and runs the forward
-migrations it hasn't run yet, all in one write transaction. So several processes opening a
-fresh database at once migrate it once. A failed migration leaves the database at
-its old version.
-
-A database written by a newer cynapse fails to open with `schema_too_new`, and nothing is
-written to it. Upgrade cynapse to open it. There are no backward migrations, so keep a
-backup before you upgrade a store you care about.
-
-A database SQLite can't use (a full disk, an I/O error, a damaged file or one that isn't a
-database) fails with the code `storage`, and its `help` names the file. Run
-`sqlite3 <file> "PRAGMA integrity_check"` on it before trying again.
+| `no_dna` | The `dna` program was not found. | Install it: `curl -fsSL https://cyberuni.github.io/dna/install.sh \| sh` |
+| `dna_too_old` | `dna` is older than cynapse needs. | `dna update` |
+| `cynapse_too_old` | `dna` is newer than cynapse can talk to. | Upgrade cynapse. |
+| `busy` | DNA did not answer. A write may or may not have landed. | Look, then retry. |
+| `storage` | DNA refused the request or could not use the file. | Read the message; `dna store check` says whether the store is whole. |
 
 ## Back up and move
 
-While a process has it open, the store is three files: `cynapse.db`, `cynapse.db-wal` and
-`cynapse.db-shm`. When the last connection closes, SQLite folds the write-ahead log back
-into `cynapse.db`.
-
-- Copy `cynapse.db` when no cynapse process has it open.
-- While processes are running, use SQLite's online backup:
-  `sqlite3 ~/.cynapse/cynapse.db ".backup /path/to/backup.db"`.
-
+Use DNA's own tools, such as `dna store copy`. While a service has the store open it is
+several files, so copying only `store.dna` can miss the latest writes. A copy holds
+everything in the store, not only cynapse's messages.
 cynapse has no backup or export command of its own.
+
+A store written by cynapse 0.1 (`cynapse.db`) is not read and not changed.
 
 ## Growth
 
-Nothing is removed on its own. Entries stay, tombstones of deleted entries stay, and the
-`retention` trait is recorded but not acted on. The file grows with every entry. SQLite
-reuses the space of erased content for new rows, but the file doesn't shrink unless you run
-`VACUUM` on it while no cynapse process has it open.
+Nothing is removed on its own. Entries stay, retracted and erased entries keep their place,
+and the `retention` trait is recorded but not acted on. The store grows with every write.
 
 ## Starting over
 
-To rebuild an example database, run `cynapse --db <path> dev seed --reset`, which deletes the
-database first. `--reset` refuses to run without `--db`, so it never deletes your real
-database ([`dev`](/cynapse/cli/dev/)).
+To rebuild an example store, run `cynapse --db <path> dev seed --reset`, which deletes the
+store first. It refuses your own store, so it never deletes that one
+([`dev`](/cynapse/cli/dev/)).
 
 ## Beyond one machine (planned)
 
-SQLite's write-ahead log needs every process on one host, with the file on a local
-filesystem. Sharing the file over a network filesystem isn't supported.
-
-Past one machine, each channel still needs exactly one order owner. The design gives that
-job to a **hub** that assigns `seq`, with the channel as the unit of sync. The hub isn't
-built, and its technology isn't chosen. An offline writer's entries would wait without a
-`seq` until the hub accepts them; that isn't built either.
+A store belongs to one machine. Sharing between machines waits for DNA's design for it.
 
 ## Related
 
 - [Guarantees and limits](/cynapse/concepts/guarantees/)
 - CLI: [global options](/cynapse/cli/) (`--db`), [`dev load-test`](/cynapse/cli/dev/)
 - API: [`openStore`](/cynapse/api/store/#opening-a-store)
-- Decision: [ADR-0007](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0007-stock-sqlite-outside-the-repository.md),
-  which also records the options rejected

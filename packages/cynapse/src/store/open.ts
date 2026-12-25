@@ -1,20 +1,27 @@
+import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { SqliteStore } from './sqlite.js'
+import { dirname, join } from 'node:path'
+import { DnaStore } from './dna-store.js'
 import type { Store } from './types.js'
 
-/** `$CYNAPSE_HOME/cynapse.db`, where `CYNAPSE_HOME` defaults to `~/.cynapse`. */
-export function resolveDbPath(env: NodeJS.ProcessEnv = process.env): string {
-	return join(env.CYNAPSE_HOME || join(homedir(), '.cynapse'), 'cynapse.db')
+/**
+ * The user's DNA store, found as `dna` finds it: `$DNA_STORE`, else `dna/store.dna` in
+ * `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is one instance in it.
+ */
+export function resolveStorePath(env: NodeJS.ProcessEnv = process.env): string {
+	return env.DNA_STORE || join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'dna', 'store.dna')
 }
 
 export interface OpenStoreOptions {
-	/** The database file; defaults to `resolveDbPath()`. `:memory:` for a throwaway store. */
+	/** The DNA store file; defaults to `resolveStorePath()`. */
 	path?: string
-	/** Milliseconds since the epoch; overridable to lay out a timeline. */
-	clock?: () => number
+	/** The `dna` program; defaults to `$DNA_PROGRAM`, else `dna` on the PATH. */
+	program?: string
 }
 
+/** Opens a store. Nothing is read or written until the first call. */
 export function openStore(options: OpenStoreOptions = {}): Store {
-	return new SqliteStore({ path: options.path ?? resolveDbPath(), clock: options.clock })
+	const path = options.path ?? resolveStorePath()
+	mkdirSync(dirname(path), { recursive: true })
+	return new DnaStore({ path, program: options.program })
 }

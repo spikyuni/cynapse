@@ -2,6 +2,8 @@
 
 ## Status
 
+**Amended by [ADR-0015](0015-rebuild-on-dna.md), 2026-12-24**, from release 0.2.0.
+
 Accepted, 2026-10-04. Answers [#30](https://github.com/spikyuni/cynapse/issues/30).
 
 Built: the schema version and forward migrations; ADR-0012's key scheme and address

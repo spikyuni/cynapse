@@ -1,7 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { ENTRY_ID, short } from '../core/ids.ts'
 import type { Entry } from '../core/model.ts'
 import { linkRef, splitRefs } from '../core/refs.ts'
-import { navigate } from './data.ts'
+import { navigate, useName } from './data.ts'
 import { type Route, routeHref } from './route.ts'
 
 export function Link(props: { to: Route | string; children: ReactNode; className?: string; title?: string }) {
@@ -18,45 +19,65 @@ export function Link(props: { to: Route | string; children: ReactNode; className
 	)
 }
 
-function RefAnchor({ text }: { text: string }) {
+/** A link to an entry, read as `handle#1042`, or `#1042` within its own channel. */
+export function EntryLink(props: { handle: string; id: string; bare?: boolean; className?: string }) {
+	return (
+		<Link
+			className={props.className ?? 'ref'}
+			to={{ view: 'channel', handle: props.handle, entry: props.id }}
+			title={props.id}
+		>
+			{props.bare ? short(props.id) : `${props.handle}${short(props.id)}`}
+		</Link>
+	)
+}
+
+/** `idRefs` names the channel of each entry id it knows. */
+function RefAnchor({ text, idRefs }: { text: string; idRefs?: Record<string, string> }) {
+	const handle = idRefs?.[text]
+	if (handle) return <EntryLink handle={handle} id={text} />
 	const link = linkRef(text)
 	if (!link.href) return <span className="ref">{text}</span>
 	if (link.external)
 		return (
 			<a className="ref ext" href={link.href} target="_blank" rel="noreferrer">
-				{text}
+				{link.text}
 			</a>
 		)
 	return (
-		<Link className="ref" to={link.href}>
-			{text}
+		<Link className="ref" to={link.href} title={text}>
+			{link.text}
 		</Link>
 	)
 }
 
-/** Prose with every reference shorthand rendered as a link. */
-export function RefText({ text }: { text: string }) {
+/** Prose with every reference shorthand and entry id rendered as a link. */
+export function RefText({ text, idRefs }: { text: string; idRefs?: Record<string, string> }) {
+	const parts = splitRefs(text)
+	// A matched id reads as `#1042`, so keep the matched text to look it up by.
+	const raw = (part: { text: string; href?: string }) =>
+		part.href?.startsWith('/e/') ? part.href.slice('/e/'.length) : part.text
 	return (
 		<>
-			{splitRefs(text).map((part, i) =>
+			{parts.map((part, i) =>
 				typeof part === 'string' ? (
 					// biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and static
 					<span key={i}>{part}</span>
 				) : (
 					// biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and static
-					<RefAnchor key={i} text={part.text} />
+					<RefAnchor key={i} text={raw(part)} idRefs={idRefs} />
 				),
 			)}
 		</>
 	)
 }
 
-export function Refs({ refs }: { refs: string[] }) {
+export function Refs({ refs, idRefs }: { refs: string[]; idRefs?: Record<string, string> }) {
 	if (!refs.length) return null
 	return (
 		<span className="refs">
 			{refs.map((r) => (
-				<RefAnchor key={r} text={r} />
+				<RefAnchor key={r} text={r} idRefs={idRefs} />
 			))}
 		</span>
 	)
@@ -64,15 +85,13 @@ export function Refs({ refs }: { refs: string[] }) {
 
 /** A type chip, colored by the type's family. */
 export function TypeChip({ type, onClick, active }: { type: string; onClick?: () => void; active?: boolean }) {
-	const family = type.startsWith('cynapse.')
-		? 'meta'
-		: /decision|ratify|override|consensus/.test(type)
-			? 'decision'
-			: /escalation|needs-input|arbitration-needed|gate/.test(type)
-				? 'alert'
-				: /answer/.test(type)
-					? 'answer'
-					: 'plain'
+	const family = /decision|ratify|override|consensus/.test(type)
+		? 'decision'
+		: /escalation|needs-input|arbitration-needed|gate/.test(type)
+			? 'alert'
+			: /answer/.test(type)
+				? 'answer'
+				: 'plain'
 	const className = `chip chip-${family}${active ? ' active' : ''}`
 	return onClick ? (
 		<button type="button" className={className} onClick={onClick}>
@@ -102,32 +121,36 @@ export function EntryLine(props: {
 	entry: Entry
 	selected?: boolean
 	showChannel?: boolean
-	/** Entry ids in the payload to render as `handle#seq` links. */
+	/** The channel of each entry id named in the body, refs, or payload. */
 	idRefs?: Record<string, string>
 	children?: ReactNode
 }) {
 	const { entry } = props
+	const name = useName()
 	return (
-		<div className="entry" data-selected={props.selected} id={`e-${entry.channel}-${entry.seq}`}>
+		<div className="entry" data-selected={props.selected} id={`e-${entry.id}`}>
 			<div className="entry-head">
-				<Link className="seq" to={{ view: 'channel', handle: entry.channel, seq: entry.seq }}>
-					{props.showChannel ? `${entry.channel}#${entry.seq}` : `#${entry.seq}`}
-				</Link>
-				<span className="author">{entry.author}</span>
+				<EntryLink className="seq" handle={entry.channel} id={entry.id} bare={!props.showChannel} />
+				<span className="author">{name(entry.author)}</span>
 				<TypeChip type={entry.type} />
-				{entry.parentSeq ? <span className="muted">↳ #{entry.parentSeq}</span> : null}
+				{entry.parent ? (
+					<span className="muted" title={entry.parent}>
+						↳ {short(entry.parent)}
+					</span>
+				) : null}
 				<span className="muted grow">{time(entry.createdAt)}</span>
 				{entry.tags.map((t) => (
 					<Tag key={t} tag={t} />
 				))}
 			</div>
+			{entry.deleted ? <p className="empty">{entry.deleted.erased ? 'erased' : 'retracted'}</p> : null}
 			{entry.body ? (
 				<div className="entry-body">
-					<RefText text={entry.body} />
+					<RefText text={entry.body} idRefs={props.idRefs} />
 				</div>
 			) : null}
-			<Refs refs={entry.refs} />
-			{entry.data && !entry.type.startsWith('cynapse.') ? <DataLine data={entry.data} idRefs={props.idRefs} /> : null}
+			<Refs refs={entry.refs} idRefs={props.idRefs} />
+			{entry.data ? <DataLine data={entry.data} idRefs={props.idRefs} /> : null}
 			{props.children}
 		</div>
 	)
@@ -135,7 +158,7 @@ export function EntryLine(props: {
 
 /**
  * A typed payload's scalar fields, compact. Nested objects are left to the raw JSON
- * tooltip. An entry id found in `idRefs` renders as its `handle#seq` link.
+ * tooltip. An entry id renders as a link.
  */
 function DataLine({ data, idRefs = {} }: { data: Record<string, unknown>; idRefs?: Record<string, string> }) {
 	const fields = Object.entries(data).flatMap(([key, value]): [string, string[]][] => {
@@ -154,7 +177,7 @@ function DataLine({ data, idRefs = {} }: { data: Record<string, unknown>; idRefs
 						// biome-ignore lint/suspicious/noArrayIndexKey: values are positional and static
 						<span key={i}>
 							{i > 0 ? ', ' : null}
-							{idRefs[v] ? <RefText text={idRefs[v]} /> : v}
+							{ENTRY_ID.test(v) ? <RefText text={v} idRefs={idRefs} /> : v}
 						</span>
 					))}
 				</span>

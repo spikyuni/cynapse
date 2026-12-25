@@ -1,6 +1,6 @@
 ---
 title: Public contract
-description: "What a runtime may depend on from the first 0.x release (the Store interface, the exports, the --json shapes, the cynapse.* entry types and tags, the error and exit codes, and $CYNAPSE_HOME) and what counts as a breaking change."
+description: "What a runtime may depend on from the first 0.x release (the Store interface, the exports, the --json shapes, the reserved names, the error and exit codes, and $DNA_STORE) and what counts as a breaking change."
 ---
 
 A runtime such as cyberlegion depends on cynapse from its first release that is not
@@ -21,39 +21,48 @@ so the page cannot drift from what ships.
 ## The `Store` interface
 
 `Store` in `src/store/types.ts` is the contract, with every type it takes or returns
-([Store](/cynapse/api/store/), [Types](/cynapse/api/types/)). Code against `Store`, never
-against `SqliteStore`, so that a hub can replace the engine underneath.
+([Store](/cynapse/api/store/), [Types](/cynapse/api/types/)). Every method is async. Get one
+with `openStore`; the class behind it is internal.
 
-`SqliteStore` is covered only as far as its constructor (`SqliteStoreOptions`) and the
-`Store` methods it implements. Anything else it has is internal.
+cynapse keeps its store in [DNA](https://github.com/cyberuni/dna) (ADR-0015), so it needs the
+`dna` program. Without it, or with one that is too old, a call fails with `no_dna` or
+`dna_too_old`, and the error's `help` names the command that fixes it. How cynapse lays its
+data out in DNA is not part of the contract.
 
-The database schema is not part of the contract. Nothing outside `src/store/` reads it.
-What is promised is that a database written by one release opens in every later release:
-the store migrates it forward in place, and a database newer than the installed cynapse
-fails with `schema_too_new` and is never written to.
+A store written by cynapse 0.1 (`cynapse.db`) is not read and not changed.
+
+## Naming participants
+
+Nobody is created by being named. `registerParticipant` (`participant register`) is the only
+way in, and creating a human or an agent takes a service as its registrar.
+
+The library takes a participant's **id** everywhere: authors, owners, members, `awaits`,
+`mentions`, author filters and `unreadFor`. An id the store does not know fails with
+`not_found`. A stored view and a state record hold ids.
+
+The CLI takes an exact id or a name, for `--as`, `$CYNAPSE_PARTICIPANT` and every participant
+argument or flag. An exact id wins, retired or not. Otherwise it is the one active participant
+of that name: several fail with `ambiguous_address`, and none with `unknown_address`.
+`participant resolve` and `entry send` find only active participants, and match an address
+handle or alias too. A registrar registers itself with `participant register --self`, which
+needs no `--as`.
 
 ## Exports
 
 The runtime exports of `cynapse` (`src/index.ts`). Every exported type is in the contract
 too, as it is re-exported from `src/store/types.ts`, `src/channel-key.ts`, `src/output.ts`,
-`src/refs.ts`, `src/store/open.ts`, `src/store/sqlite.ts` and `src/dev/seed.ts`.
+`src/refs.ts`, `src/store/open.ts` and `src/dev/seed.ts`.
 
-The package also has two entry points of its own, `cynapse/refs` (`renderRef` and `RenderedRef`) and
-`cynapse/sqlite-warning` (`silenceSqliteWarning`).
+The package also has an entry point of its own, `cynapse/refs` (`renderRef` and `RenderedRef`).
 
 | Export | What it is |
 | --- | --- |
-| `openStore` | Opens the store at `resolveDbPath()` or a given path. |
-| `resolveDbPath` | `$CYNAPSE_HOME/cynapse.db`, defaulting to `~/.cynapse/cynapse.db`. |
-| `SqliteStore` | The SQLite engine behind `Store`. |
+| `openStore` | Opens the store at `resolveStorePath()` or a given path. |
+| `resolveStorePath` | The user's DNA store: `$DNA_STORE`, else `~/.local/share/dna/store.dna`. |
 | `HANDLED_TAG` | `'cynapse.handled'`, the reserved tag. |
+| `REMOVED` | `'cynapse:removed'`, the text a retracted entry has in DNA. |
+| `INSTALL_DNA` | The command that installs DNA. |
 | `channelKey` | The key string of a subject. |
-| `channelIdOf` | The channel id of a subject, `UUIDv5(channelKey(subject))`. |
-| `uuidv7` | Mints a UUIDv7. |
-| `uuidv5` | A name-based UUIDv5 in `CYNAPSE_NAMESPACE` by default. |
-| `timestampOf` | The millisecond timestamp in a UUIDv7. |
-| `isUuid` | Whether a string is a UUID. |
-| `CYNAPSE_NAMESPACE` | The fixed UUIDv5 namespace every derived id uses. |
 | `renderRef` | Renders a reference shorthand, such as `gh:spikyuni/cynapse#12`, as a link. |
 | `CynapseError` | The error the CLI and the store raise on purpose, with `exitCode`, `code`, `details` and `help`. |
 | `errorCodeFor` | The `code` string for any thrown value. |
@@ -73,8 +82,6 @@ The package also has two entry points of its own, `cynapse/refs` (`renderRef` an
 | `setOutputFormat` | Sets the output format. |
 | `readPackageVersion` | The installed cynapse version. |
 | `seed` | Builds the example world. The signature is covered; the world it builds is not. |
-| `SeedClock` | The clock `seed` lays its timeline out with. |
-| `SEED_START` | When the seed's timeline starts. |
 
 ## `--json` output shapes
 
@@ -92,16 +99,18 @@ listing is `{ count: 0, entity, items: [] }`, where `entity` names what was empt
 | `channel rename` | `Channel` |
 | `channel resolve` | `Channel` |
 | `channel add-key` | `Channel` |
-| `channel owner` | `Entry` (the `cynapse.channel.owner-changed` entry) |
-| `channel pin` | `Entry` (the `cynapse.pinned` entry) |
-| `channel view` | `Entry` (the `cynapse.view.defined` entry) |
-| `channel delete` | `Entry` (the `cynapse.channel.deleted` entry) |
+| `channel owner` | `Channel` |
+| `channel pin` | `Entry` |
+| `channel view` | `View` |
+| `channel delete` | `DeletedChannel` |
 | `entry append` | `Entry` |
 | `entry send` | `Entry` |
 | `entry list` | `{ count, items: Entry[] }` |
 | `entry show` | `Entry` plus `links: RenderedRef[]`, one per ref |
+| `entry restore` | `Entry` |
+| `entry edit` | `Entry` |
 | `entry wait` | `Entry` (the reply) |
-| `entry delete` | `Entry` (the `cynapse.entry.deleted` entry) |
+| `entry delete` | `Entry`; with `--erase`, `EraseResult` |
 | `participant register` | `RegisteredParticipant` |
 | `participant retire` | `Participant` |
 | `participant rename` | `Participant` |
@@ -109,11 +118,12 @@ listing is `{ count: 0, entity, items: [] }`, where `entity` names what was empt
 | `participant list` | `{ count, items: Participant[] }` |
 | `read` | `Member` |
 | `unread` | `{ count, items: UnreadCount[] }` |
+| `awaiting` | `{ count, items: Entry[] }` |
 | `changes` | `{ token, count, items: ChannelChange[] }`; empty, `{ count: 0, entity, items: [], token }` |
 | `tag` | `Entry` (the tagged entry, with its current tags) |
 | `state list` | `{ count, items: StateRecord[] }` |
 | `state set` | `StateRecord` |
-| `state lifecycle` | `Entry` (the `cynapse.state.changed` entry) |
+| `state lifecycle` | `Channel` |
 | `gui` | `{ url }` |
 
 A failure under `--json`, including a usage error, prints
@@ -128,54 +138,32 @@ one for a missing or unknown subcommand adds `subcommands`, the group's subcomma
 The `dev` commands (`dev seed`, `dev load-test`) are development tools, and their output is
 not part of the contract.
 
-## Entry types
+## Reserved names
 
-Every change the store makes to a channel's metadata or state is also written as a
-`cynapse.*` entry in the same transaction. A runtime may read these entries and rely on
-their `data`.
-
-| Type | Written by | `data` |
-| --- | --- | --- |
-| `cynapse.channel.created` | `createChannel`, `registerAddress` | `{ handle, type, title, kind, owner?, subject?, purpose?, anchor? }` |
-| `cynapse.channel.renamed` | `renameChannel` | `{ from, to }` |
-| `cynapse.channel.subject-added` | `addSubject` | `{ subject: { store, nativeId } }` |
-| `cynapse.channel.owner-changed` | `setOwner` | `{ from?, to }` |
-| `cynapse.member.joined` | `addMember` | `{ participant, role }` |
-| `cynapse.context.added` | `addContext` | `{ ref }` |
-| `cynapse.pinned` | `pin` | `{ target, seq }` |
-| `cynapse.view.defined` | `defineView` | `{ name, filter }` |
-| `cynapse.state.changed` | `setState`, `setLifecycle` | `{ key, kind, from?, to, subject?, entry?, value? }` |
-| `cynapse.label` | `addTags`, `removeTags` | `{ target, add?, remove? }` |
-| `cynapse.participant.registered` | `registerParticipant` | `{ participant, key, kind, name, registeredBy }` |
-| `cynapse.participant.retired` | `retireParticipant` | `{ participant }` |
-| `cynapse.participant.renamed` | `renameParticipant` | `{ participant, from, to }` |
-| `cynapse.entry.deleted` | `deleteEntry` | `{ target, seq }` |
-| `cynapse.channel.deleted` | `deleteChannel` | `{ count, from? }` |
-
-A deleted entry keeps its place as a tombstone: its `id`, `seq`, author, type, `parent`
-and `root` stay, its body, data, refs and tags are erased, and it carries
-`deleted: { at, by }`. `entries` hides tombstones unless `includeDeleted` is set, `search`
-never returns them, and `cynapse.*` entries cannot be deleted. A deleted channel has every other entry erased and
-the lifecycle state `deleted`, which `listChannels` hides unless `includeDeleted` is set
-or `state: 'deleted'` is asked for. Anyone may delete, since no caller can be verified
-(ADR-0014).
-
-The lifecycle state `deleted` is reserved: `setLifecycle` refuses it, and only
-`deleteChannel` sets it.
-
-The participant entries land on the participant's address channel. That channel has the
-type `cynapse.participant`.
-
-Two more names are reserved, though the store never writes them:
+The store writes no entry of its own: an entry is something a participant wrote. A change
+to a channel or a state record is read from the record itself, and `changes` names the
+channels that changed (ADR-0015).
 
 - **`cynapse.summary`**, an entry type a consumer writes. `entries(ref, { fromSummary: true })`
   and `entry list --from-summary` start at the latest one.
-- **`cynapse.awaiting-reply`**, the state-record kind for a wait that has to outlive the
+- **`cynapse.awaiting-reply`**, the state-record type for a wait that has to outlive the
   process ([Messaging](/cynapse/concepts/messaging/)). It is a convention, and the store
   does not enforce it.
+- The state-record type `lifecycle` is reserved: `setState` refuses it, and only
+  `setLifecycle` writes it. The lifecycle `deleted` is reserved too: only `deleteChannel`
+  sets it.
+- The text `cynapse:removed` is what a retracted entry holds in DNA. A program that reads
+  the store with DNA's own tools sees it.
 
-The state-record kind `lifecycle` is reserved too: `setState` refuses it, and only
-`setLifecycle` writes it.
+## Retracting, erasing and deleting
+
+`retractEntry` (`entry delete`) hides an entry's text and ends the replies it awaits;
+`restoreEntry` undoes it, and anyone may do either. `eraseEntry` (`entry delete --erase`)
+removes the text, data, refs and tags for good, and reports what it could not reach in
+`left`. A retracted or erased entry keeps its id, author, type, `parent` and `root`, and
+carries `deleted`. `entries` hides it unless `includeDeleted` is set, and `search` never
+returns it. `deleteChannel` sets the lifecycle `deleted`, which `listChannels` hides;
+with `erase` it also erases every entry. No caller can be verified (ADR-0014).
 
 ## Reserved tags
 
@@ -203,7 +191,7 @@ The `code` string under `--json`, and `CynapseError.code` in the library.
 | `usage` | `2` | Any usage error. |
 | `failure` | `1` | A failure with no more specific code. |
 | `not_found` | `1` | No channel, entry, participant or view matches the reference. |
-| `id_conflict` | `1` | An id already exists with different content, such as a registration key with a different kind. |
+| `id_conflict` | `1` | A key or handle already stands for something different, such as a registration key with a different kind. |
 | `ambiguous_address` | `4` | A name matched more than one live participant; `details.candidates` lists them. |
 | `unknown_address` | `5` | A name matched no live participant. |
 | `timeout` | `3` | `entry wait` ran out of time. |
@@ -211,23 +199,31 @@ The `code` string under `--json`, and `CynapseError.code` in the library.
 | `not_owner` | `1` | Someone other than the owner added or removed `cynapse.handled`. |
 | `invalid_token` | `1` | A change token could not be read. |
 | `foreign_token` | `1` | A change token came from another store; call `changes` without `--since` to start over. |
-| `schema_too_new` | `1` | The database is newer than the installed cynapse. |
-| `busy` | `1` | Another process held the database's write lock past the busy timeout. Retry. |
-| `storage` | `1` | SQLite could not use the database file: the disk is full, an I/O error, or the file is damaged or not a database. `help` names the file. |
+| `busy` | `1` | DNA did not answer. A write may or may not have landed; look before retrying. |
+| `storage` | `1` | DNA refused the request or could not use the store file. `help` names the file. |
+| `no_dna` | `1` | The `dna` program was not found. |
+| `dna_too_old` | `1` | The `dna` program is older than cynapse needs. |
+| `cynapse_too_old` | `1` | The `dna` program is newer than cynapse can talk to. |
+| `handle_taken` | `1` | Another channel holds that handle. |
+| `invalid_handle` | `1` | A channel handle has a character that is not allowed. |
+| `subject_taken` | `1` | Another channel is already keyed by that subject. |
+| `edit_conflict` | `1` | Someone else edited the entry first. |
+| `invalid_input` | `1` | A value the store does not take. |
+| `deleted` | `1` | The entry or channel is retracted, erased or deleted, so it cannot be changed. |
 | `port_in_use` | `1` | `cynapse gui` could not bind its port. |
 | `gui_not_installed` | `1` | `cynapse gui` needs `@spikyuni/cynapse-gui` installed. |
 
-## `$CYNAPSE_HOME`
+## `$DNA_STORE`
 
-`$CYNAPSE_HOME` decides which store the CLI and `openStore()` use:
-`$CYNAPSE_HOME/cynapse.db`, defaulting to `~/.cynapse/cynapse.db`. It is the only thing
-that makes a runtime and its agents share one store.
+The CLI and `openStore()` use the user's DNA store, found as `dna` finds it: `$DNA_STORE`,
+else `dna/store.dna` in `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is the
+instance named `cynapse` in it. `$CYNAPSE_HOME` is no longer read.
 
-**A runtime that launches agents must pass `$CYNAPSE_HOME` on to them.** If it does not,
-the agents write to a different database from the runtime's, and neither sees the other's
+**A runtime that sets `$DNA_STORE` must pass it on to the agents it launches.** If it does not,
+the agents write to a different store from the runtime's, and neither sees the other's
 entries (ADR-0013, item 7). `--db <path>` overrides it for a single command.
 
-`$CYNAPSE_PARTICIPANT` names the acting participant when `--as` is not given.
+`$CYNAPSE_PARTICIPANT` names the acting participant, by id or name, when `--as` is not given.
 
 ## What counts as breaking
 
@@ -237,23 +233,19 @@ From the first release, each of these is a breaking change:
   that existing calls or implementations stop compiling.
 - Removing or renaming a field in a returned type or a `--json` shape, changing its type,
   or making an optional field required in an input.
-- Removing or renaming a `cynapse.*` entry type, or removing or changing the meaning of a
-  field in its `data`.
+- Removing or changing the meaning of a reserved name.
 - Changing who may add or remove a reserved tag, or what deleting an entry or a channel erases.
 - Changing an exit code's value or meaning, or moving an existing failure to a different
   exit code or `code` string.
-- Changing how `$CYNAPSE_HOME` resolves to a database path, or how the id of a
-  participant or a subject's channel is derived, since those ids are written into every
-  entry.
-- Releasing a version that cannot open a database an earlier release wrote.
+- Changing how the store path is resolved, or the name of the instance.
+- Releasing a version that cannot open a store an earlier release wrote, from 0.2.0 on.
 
 These are not breaking:
 
 - Adding a `Store` method, an export, a type or a command.
 - Adding an optional field to an input, or a field to a returned type or a `--json`
   shape. Readers must ignore fields they do not know.
-- Adding a `cynapse.*` entry type or a field to an entry's `data`. Readers must skip
-  types they do not know.
+- Adding a reserved name under `cynapse.`.
 - Adding an error `code` for a failure that has none yet, on the exit code it already had.
 - Changing human-readable text output and error messages. Branch on `--json` and on the
   `code`, never on prose.

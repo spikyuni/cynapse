@@ -7,7 +7,14 @@ export const GUI_PACKAGE = '@spikyuni/cynapse-gui'
 
 /** The contract `@spikyuni/cynapse-gui` exports. */
 export interface GuiModule {
-	start(options: { store: Store; port?: number }): Promise<{ url: string; close(): Promise<void> }>
+	start(options: {
+		store: Store
+		port?: number
+		/** Who the viewer reads and writes as; `council` when absent. */
+		participant?: string
+		/** The absolute `--db`, when one was given. */
+		db?: string
+	}): Promise<{ url: string; close(): Promise<void> }>
 }
 
 /**

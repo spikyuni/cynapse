@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { SqliteStore } from '../store/sqlite.js'
+import { Network } from '../store/network.js'
+import { openStore } from '../store/open.js'
 
 export interface WorkerResult {
 	writer: string
@@ -9,20 +10,30 @@ export interface WorkerResult {
 }
 
 /**
- * One load-test writer: appends `count` entries to `channel`, each in its own write
- * transaction, the way separate CLI invocations would.
+ * One load-test writer: appends `count` entries to `channel`, one write at a time, the way
+ * separate CLI invocations would.
  */
-export function runLoadWorker(options: { db: string; channel: string; writer: string; count: number }): WorkerResult {
-	const store = new SqliteStore({ path: options.db })
+export async function runLoadWorker(options: {
+	db: string
+	channel: string
+	/** A registered participant's id. */
+	writer: string
+	count: number
+}): Promise<WorkerResult> {
+	const store = openStore({ path: options.db })
 	const latencies: number[] = []
 	try {
 		for (let i = 0; i < options.count; i++) {
 			const start = performance.now()
-			store.append(options.channel, { author: options.writer, type: 'load.tick', data: { writer: options.writer, i } })
+			await store.append(options.channel, {
+				author: options.writer,
+				type: 'load.tick',
+				data: { writer: options.writer, i },
+			})
 			latencies.push(performance.now() - start)
 		}
 	} finally {
-		store.close()
+		await store.close()
 	}
 	return { writer: options.writer, appended: latencies.length, latencies }
 }
@@ -34,17 +45,16 @@ export interface LoadReport {
 	elapsedMs: number
 	entriesPerSecond: number
 	latencyMs: { p50: number; p95: number; p99: number; max: number }
-	seqContiguous: boolean
-	seqUnique: boolean
+	allThere: boolean
 	perWriterOrderKept: boolean
-	integrityCheck: string
+	/** What `dna store check` says of the store. */
+	whole: boolean
 	ok: boolean
 }
 
 /**
  * Starts `writers` separate processes that all append to one channel at once, then checks
- * what the conclusion claims SQLite's write lock gives: `seq` contiguous and unique, each
- * writer's entries in its own order, and a clean `integrity_check`.
+ * that every entry is there once, each writer's in its own order, and that the store is whole.
  *
  * `workerCommand` launches the CLI; the worker is `dev load-worker`.
  */
@@ -55,14 +65,21 @@ export async function runLoadTest(options: {
 	workerCommand: string[]
 }): Promise<LoadReport> {
 	const channel = 'load-test'
-	const setup = new SqliteStore({ path: options.db })
-	setup.createChannel({ handle: channel, type: 'load.test', title: 'Concurrent writers', author: 'load' })
-	setup.close()
+	const setup = openStore({ path: options.db })
+	const registrar = await setup.registerParticipant({ key: 'load:registrar', kind: 'service', name: 'load' })
+	const load = registrar.participant.id
+	const writers: string[] = []
+	for (let i = 0; i < options.writers; i++) {
+		const name = `w${String(i).padStart(2, '0')}`
+		const input = { key: `load:${name}`, kind: 'agent', name, registeredBy: load } as const
+		writers.push((await setup.registerParticipant(input)).participant.id)
+	}
+	await setup.createChannel({ handle: channel, type: 'load.test', title: 'Concurrent writers', author: load })
 
 	const [command, ...baseArgs] = options.workerCommand as [string, ...string[]]
 	const started = performance.now()
 	const results = await Promise.all(
-		Array.from({ length: options.writers }, (_, i) =>
+		writers.map((writer) =>
 			runProcess(command, [
 				...baseArgs,
 				'dev',
@@ -72,7 +89,7 @@ export async function runLoadTest(options: {
 				'--channel',
 				channel,
 				'--writer',
-				`w${String(i).padStart(2, '0')}`,
+				writer,
 				'--count',
 				String(options.entriesPerWriter),
 			]).then((stdout) => JSON.parse(stdout) as WorkerResult),
@@ -80,40 +97,30 @@ export async function runLoadTest(options: {
 	)
 	const elapsedMs = performance.now() - started
 
-	const store = new SqliteStore({ path: options.db })
-	try {
-		const entries = store.entries(channel, { types: ['load.tick'] })
-		const seqs = store.entries(channel, { metaOnly: true }).map((e) => e.seq)
-		const seqContiguous = seqs.every((seq, i) => seq === i + 1)
-		const seqUnique = new Set(seqs).size === seqs.length
-		const perWriterOrderKept = results.every((result) => {
-			const mine = entries.filter((e) => e.author === result.writer).map((e) => e.data?.i as number)
-			return mine.length === result.appended && mine.every((n, i) => n === i)
-		})
-		const integrityCheck = store.integrityCheck()
-		const latencies = results.flatMap((r) => r.latencies).sort((a, b) => a - b)
-		const at = (p: number) => round(latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))] ?? 0)
-		const totalEntries = entries.length
-		return {
-			writers: options.writers,
-			entriesPerWriter: options.entriesPerWriter,
-			totalEntries,
-			elapsedMs: round(elapsedMs),
-			entriesPerSecond: round((totalEntries / elapsedMs) * 1000),
-			latencyMs: { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: round(latencies.at(-1) ?? 0) },
-			seqContiguous,
-			seqUnique,
-			perWriterOrderKept,
-			integrityCheck,
-			ok:
-				seqContiguous &&
-				seqUnique &&
-				perWriterOrderKept &&
-				integrityCheck === 'ok' &&
-				totalEntries === options.writers * options.entriesPerWriter,
-		}
-	} finally {
-		store.close()
+	const entries = await setup.entries(channel)
+	await setup.close()
+	const perWriterOrderKept = results.every((result) => {
+		const mine = entries.filter((e) => e.author === result.writer).map((e) => e.data?.i as number)
+		return mine.length === result.appended && mine.every((n, i) => n === i)
+	})
+	const { whole } = await new Network({ path: options.db }).ask({ do: 'check' })
+	const latencies = results.flatMap((r) => r.latencies).sort((a, b) => a - b)
+	const at = (p: number) => round(latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))] ?? 0)
+	const totalEntries = entries.length
+	const allThere =
+		totalEntries === options.writers * options.entriesPerWriter &&
+		new Set(entries.map((e) => e.id)).size === totalEntries
+	return {
+		writers: options.writers,
+		entriesPerWriter: options.entriesPerWriter,
+		totalEntries,
+		elapsedMs: round(elapsedMs),
+		entriesPerSecond: round((totalEntries / elapsedMs) * 1000),
+		latencyMs: { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: round(latencies.at(-1) ?? 0) },
+		allThere,
+		perWriterOrderKept,
+		whole,
+		ok: allThere && perWriterOrderKept && whole,
 	}
 }
 

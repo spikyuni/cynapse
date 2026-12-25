@@ -27,27 +27,28 @@ type GraphEdge = { from: string; to: string; kind: string }
 export type MissionGraph = {
 	nodes: GraphNode[]
 	edges: GraphEdge[]
-	/** The `seq` of every graph entry, for stepping through history. */
-	steps: number[]
-	/** The `seq` the graph was folded up to. */
-	at: number
+	/** The id of every graph entry, for stepping through history. */
+	steps: string[]
+	/** The id of the last graph entry folded in; absent when none was. */
+	at?: string
 }
 
 const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 const strings = (value: unknown) =>
 	Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 
-export function foldGraph(entries: Entry[], uptoSeq = Number.POSITIVE_INFINITY): MissionGraph {
-	const graphEntries = entries.filter((e) => e.type.startsWith('sdd.graph.'))
+/** `entries` are a channel's, in recording order; `upto` is the id of the last one to fold in. */
+export function foldGraph(entries: Entry[], upto?: string): MissionGraph {
+	const isGraph = (e: Entry) => e.type.startsWith('sdd.graph.')
+	const graphEntries = entries.filter(isGraph)
+	const end = upto === undefined ? -1 : entries.findIndex((e) => e.id === upto)
+	const folded = end < 0 ? graphEntries : entries.slice(0, end + 1).filter(isGraph)
 	const nodes = new Map<string, GraphNode>()
 	const edges: GraphEdge[] = []
 	let frontier = new Set<string>()
 	let why: Record<string, unknown> = {}
-	let at = 0
 
-	for (const entry of graphEntries) {
-		if (entry.seq > uptoSeq) break
-		at = entry.seq
+	for (const entry of folded) {
 		const data = entry.data ?? {}
 		const node = nodes.get(str(data.node) ?? '')
 		switch (entry.type) {
@@ -100,5 +101,5 @@ export function foldGraph(entries: Entry[], uptoSeq = Number.POSITIVE_INFINITY):
 	}
 	for (const node of nodes.values()) node.layer = layerOf(node.id, new Set())
 
-	return { nodes: [...nodes.values()], edges, steps: graphEntries.map((e) => e.seq), at }
+	return { nodes: [...nodes.values()], edges, steps: graphEntries.map((e) => e.id), at: folded.at(-1)?.id }
 }

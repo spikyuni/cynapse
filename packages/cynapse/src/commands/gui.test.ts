@@ -1,11 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CynapseError, EXIT_USAGE } from '../cli-error.js'
 import { setOutputFormat } from '../output.js'
 import { createProgram } from '../program.js'
 import type { Store } from '../store/types.js'
+import { removeTemp, tempDir } from '../testing/temp.js'
 import { GUI_PACKAGE, loadGui, onStop, openBrowser } from './gui-host.js'
 
 vi.mock('./gui-host.js', async (original) => ({
@@ -19,14 +18,14 @@ let dir: string
 let db: string
 let log: ReturnType<typeof vi.spyOn>
 const close = vi.fn(async () => {})
-const start = vi.fn(async ({ port = 4173 }: { store: Store; port?: number }) => ({
+const start = vi.fn(async ({ port = 4173 }: { store: Store; port?: number; participant?: string; db?: string }) => ({
 	url: `http://127.0.0.1:${port}`,
 	close,
 }))
 
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), 'cynapse-gui-'))
-	db = join(dir, 'test.db')
+	dir = tempDir('cynapse-gui-')
+	db = join(dir, 'test.dna')
 	log = vi.spyOn(console, 'log').mockImplementation(() => {})
 	vi.mocked(loadGui).mockResolvedValue({ start })
 })
@@ -35,7 +34,7 @@ afterEach(() => {
 	setOutputFormat('text')
 	vi.clearAllMocks()
 	vi.restoreAllMocks()
-	rmSync(dir, { recursive: true, force: true })
+	removeTemp(dir)
 })
 
 async function gui(...args: string[]): Promise<string> {
@@ -52,7 +51,7 @@ describe('cynapse gui', () => {
 	it('starts the GUI on the store of --db and opens the browser', async () => {
 		expect(await gui()).toContain('http://127.0.0.1:4173')
 		expect(start).toHaveBeenCalledWith(expect.objectContaining({ port: 4173 }))
-		expect(start.mock.calls[0]?.[0].store.listChannels()).toEqual([])
+		expect(await start.mock.calls[0]?.[0].store.listChannels()).toEqual([])
 		expect(openBrowser).toHaveBeenCalledWith('http://127.0.0.1:4173')
 		await stop()
 	})
@@ -61,6 +60,20 @@ describe('cynapse gui', () => {
 		await gui('--port', '8080', '--no-open')
 		expect(start).toHaveBeenCalledWith(expect.objectContaining({ port: 8080 }))
 		expect(openBrowser).not.toHaveBeenCalled()
+		await stop()
+	})
+
+	it('reads as --as, and tells the GUI which --db it opened', async () => {
+		await gui('--as', 'ada', '--no-open')
+		expect(start).toHaveBeenCalledWith(expect.objectContaining({ participant: 'ada', db }))
+		await stop()
+	})
+
+	it('leaves the reader to the GUI without --as, whatever $CYNAPSE_PARTICIPANT says', async () => {
+		vi.stubEnv('CYNAPSE_PARTICIPANT', 'some-agent')
+		await gui('--no-open')
+		expect(start.mock.calls[0]?.[0].participant).toBeUndefined()
+		vi.unstubAllEnvs()
 		await stop()
 	})
 
@@ -75,7 +88,7 @@ describe('cynapse gui', () => {
 		const store = start.mock.calls[0]?.[0].store as Store
 		await stop()
 		expect(close).toHaveBeenCalled()
-		expect(() => store.listChannels()).toThrow()
+		await expect(store.listChannels()).rejects.toThrow('closed')
 	})
 
 	it('says how to install the GUI when it is missing', async () => {
