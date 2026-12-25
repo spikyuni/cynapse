@@ -12,7 +12,7 @@ Part of [cyber-civitas](https://cyber-civitas.github.io), a self-contained syste
 ## What it is
 
 cynapse stores only what no other store can: ledgers of what happened, discussions between
-agents (such as arbitration), coordination, leases and presence, and read state. Work
+agents (such as arbitration), coordination, leases, and read state. Work
 tracking stays in GitHub, Asana, Linear or beads, and agents use those directly; cynapse
 tells them what to fetch and composes what they pass back, such as a change feed across
 stores. It holds no credentials and never calls those services. cynapse refers to them by
@@ -39,7 +39,7 @@ npx cynapse --version
 
 This describes `main`, which is not released. npm has `0.1.0`, which keeps its store in
 SQLite and has other commands; to run what follows,
-[build from source](https://cyberuni.github.io/cynapse/getting-started/install/#run-from-source).
+[build from source](https://spikyuni.github.io/cynapse/getting-started/install/#run-from-source).
 
 A **channel** is a log of **entries**, read in the order recorded. Each entry has an id
 minted by DNA, such as `7f3k9m2q/1042`, which is how you refer to it, and `--key` makes a
@@ -101,7 +101,7 @@ Copilot CLI.
 
 ## Documentation
 
-<https://cyberuni.github.io/cynapse>
+<https://spikyuni.github.io/cynapse>
 
 ## Contributing
 
