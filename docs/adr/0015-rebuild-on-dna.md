@@ -2,13 +2,10 @@
 
 ## Status
 
-Proposed, 2026-12-23. Answers [#115](https://github.com/spikyuni/cynapse/issues/115). Being built
-on the branch `feat/on-dna`.
+Accepted by the owner, 2026-12-24. Proposed 2026-12-23. Answers
+[#115](https://github.com/spikyuni/cynapse/issues/115). Built on the branch `feat/on-dna`, not released.
 
-The rebuild itself is decided by the owner (DNA's decision D104), and so are the points marked
-*owner* below. Everything else is a recommendation, and [Open questions](#open-questions) lists
-what the owner still has to rule on. The records named under [What this
-changes](#what-this-changes) stay in force until this one is accepted.
+Points marked *owner* are the owner's own rulings.
 
 ## Context
 
@@ -234,7 +231,7 @@ On throwaway stores, on 2026-12-23, with DNA built from source that day.
 
 ## What this changes
 
-| Record | Effect when accepted |
+| Record | Effect |
 | --- | --- |
 | [0003](0003-entry-identity-and-order.md) | Superseded: DNA's identity, and order from the recording |
 | [0004](0004-stream-identity-handles-and-anchors.md) | Amended: no derived ids. Handles and branching stay |
@@ -280,18 +277,14 @@ other machines. The first is left to the spec's message nodes. Until then the cu
 the participant, as in ADR-0013. The last two wait for DNA's design for sharing
 between machines.
 
-## Open questions
+## The owner's answers
 
-- **Q3.** Is it right to ask with every voice? Recommended: yes.
-
-The owner has not answered this one. They told the agents to go on and get it working, so it is
-built as recommended. Nothing is released, so it can still change.
-
-The owner settled Q1 on 2026-12-24: "we should not create new store. we should create instances
-within the store".
-
-The owner answered yes to Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) on
-2026-12-23, and then to Q2: `seq` and `handle#seq` go, and DNA's identity is the reference.
+- **Q1.** "We should not create new store. we should create instances within the store" (2026-12-24).
+- **Q2.** `seq` and `handle#seq` go, and DNA's identity is the reference (2026-12-24).
+- **Q3.** Everyone's messages count, and a reader who wants fewer names the authors. Accepted with this
+  record (2026-12-24).
+- **Q4 to Q6.** No import of the old store, DNA's service is fine, and a retraction replaces the text
+  with `cynapse:removed` (2026-12-23).
 
 ## Related
 

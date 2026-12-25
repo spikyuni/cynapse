@@ -24,7 +24,7 @@ changed by a new record that supersedes the old one, never by rewriting it. ADRs
 | [0012](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0012-channels-are-keyed-by-subject.md) | Channels are keyed by subject: address and work channels | Built | [Subjects and channel kinds](/cynapse/concepts/subjects/) |
 | [0013](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0013-messaging-between-participants.md) | Messaging between participants on work and address channels | Built | [Messaging](/cynapse/concepts/messaging/), [cynapse and the runtime](/cynapse/design/runtime/) |
 | [0014](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0014-deleting-entries-and-channels.md) | Deleting an entry or a channel | Replaced in the code by 0015 | [Entries](/cynapse/concepts/entries/#retracting-and-erasing) |
-| [0015](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0015-rebuild-on-dna.md) | Rebuild cynapse directly on DNA | Proposed; built, not released | [Storage](/cynapse/concepts/storage/), [Entries](/cynapse/concepts/entries/) |
+| [0015](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0015-rebuild-on-dna.md) | Rebuild cynapse directly on DNA | Accepted; built, not released | [Storage](/cynapse/concepts/storage/), [Entries](/cynapse/concepts/entries/) |
 
 The status words are defined on [Status](/cynapse/design/status/). Which of these
 decisions are expensive to unwind is listed on

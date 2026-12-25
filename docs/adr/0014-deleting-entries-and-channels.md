@@ -2,6 +2,8 @@
 
 ## Status
 
+**Superseded by [ADR-0015](0015-rebuild-on-dna.md), 2026-12-24**, from release 0.2.0.
+
 Accepted, 2026-10-06. Answers [#60](https://github.com/spikyuni/cynapse/issues/60). Built.
 
 ## Context
