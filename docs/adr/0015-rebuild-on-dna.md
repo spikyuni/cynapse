@@ -278,12 +278,13 @@ between machines.
 
 ## Open questions
 
-- **Q1.** Is a store of cynapse's own right, or should messages live in the user's general DNA
-  store, where they could connect to anything there? Recommended: its own.
 - **Q3.** Is it right to ask with every voice? Recommended: yes.
 
-The owner has not answered these two. They told the agents to go on and get it working, so it is
-built as recommended. Nothing is released, so both can still change.
+The owner has not answered this one. They told the agents to go on and get it working, so it is
+built as recommended. Nothing is released, so it can still change.
+
+The owner settled Q1 on 2026-12-24: "cynapse should have one dna store". It is a store of cynapse's
+own, `$CYNAPSE_HOME/cynapse.dna`, not the user's general DNA store.
 
 The owner answered yes to Q4 (no import), Q5 (DNA's service) and Q6 (the form of a retraction) on
 2026-12-23, and then to Q2: `seq` and `handle#seq` go, and DNA's identity is the reference.
