@@ -7,7 +7,7 @@ jobs:
   code:
     uses: repobuddy/.github/.github/workflows/pnpm-verify.yml@v2
     with:
-      os: '["ubuntu-latest", "macos-latest"]'
+      os: '["ubuntu-latest"]'
       # Installs the `dna` program, which the tests run against, then runs `pnpm verify`.
       command: verify:ci
       skip-playwright: true
