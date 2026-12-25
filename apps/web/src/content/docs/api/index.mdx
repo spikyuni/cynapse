@@ -63,16 +63,23 @@ import { openStore } from 'cynapse'
 // Omit `path` to use your own DNA store.
 const store = openStore({ path: '/tmp/example/store.dna' })
 
+// Every author is a registered participant's id.
+const { participant: hub } = await store.registerParticipant({ key: 'demo:hub', kind: 'service', name: 'demo' })
+const register = async (name: string) =>
+  (await store.registerParticipant({ key: `demo:${name}`, kind: 'agent', name, registeredBy: hub.id })).participant
+const alice = await register('alice')
+const bob = await register('bob')
+
 const channel = await store.createChannel({
   handle: 'release-1.0',
   type: 'demo.release',
   title: 'Release 1.0',
-  author: 'alice',
+  author: alice.id,
 })
-await store.addMember(channel.handle, 'bob', 'reviewer', 'alice')
+await store.addMember(channel.handle, bob.id, 'reviewer', alice.id)
 
 const entry = await store.append('release-1.0', {
-  author: 'alice',
+  author: alice.id,
   type: 'demo.note',
   body: 'Cutting the release branch.',
   tags: ['demo.status'],
@@ -81,14 +88,14 @@ const entry = await store.append('release-1.0', {
 console.log(entry.id)
 // 9w0thrgd/97
 
-console.log(await store.unread('bob'))
+console.log(await store.unread(bob.id))
 // [ { channelId: '9w0thrgd/75', handle: 'release-1.0', count: 1 } ]
 
-for (const e of await store.entries('release-1.0', { unreadFor: 'bob' })) console.log(e.id, e.type)
+for (const e of await store.entries('release-1.0', { unreadFor: bob.id })) console.log(e.id, e.type)
 // 9w0thrgd/97 demo.note
 
-await store.markRead('release-1.0', 'bob')
-console.log(await store.unread('bob')) // []
+await store.markRead('release-1.0', bob.id)
+console.log(await store.unread(bob.id)) // []
 
 console.log((await store.entry(entry.id))?.tags) // [ 'demo.status' ]
 await store.close()
@@ -127,7 +134,7 @@ class CynapseError extends Error {
 
 ```ts
 try {
-  await store.append('notes', { key: 'note-1', author: 'alice', type: 'demo.note', body: 'changed' })
+  await store.append('notes', { key: 'note-1', author: alice.id, type: 'demo.note', body: 'changed' })
 } catch (error) {
   if (error instanceof CynapseError && error.code === 'id_conflict') {
     // the key was already used with a different payload

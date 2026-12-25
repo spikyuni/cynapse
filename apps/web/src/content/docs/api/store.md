@@ -38,6 +38,10 @@ The user's own DNA store, found as `dna` finds it: `$DNA_STORE`, else `dna/store
 
 ## References
 
+Every parameter that takes a participant (`author`, `owner`, `participant`, `members`, `awaits`,
+`mentions`, author filters, `unreadFor` and `as`) takes its id, not its name. An id the store does not know
+throws `not_found`; `registerParticipant` is the only way to create one.
+
 Every parameter named `ref` accepts a channel's id, its current handle, or any handle it used to have.
 Every parameter named `entryId` accepts an entry id. Ids are minted by DNA, such as `7f3k9m2q/1042`. A
 `ref` that matches nothing throws `no channel found for "<ref>"`; the lookup methods `getChannel` and
@@ -46,8 +50,7 @@ Every parameter named `entryId` accepts an entry id. Ids are minted by DNA, such
 ## Writes
 
 The store writes no entry of its own: an entry is something a participant wrote. DNA records who made
-each change and when, and [`changes`](#read-state) names the channels that changed. A participant the
-store doesn't know is added as an `agent` the first time it is named.
+each change and when, and [`changes`](#read-state) names the channels that changed.
 
 ## Lifecycle
 
@@ -64,7 +67,6 @@ Ends this handle. DNA's service belongs to the store and keeps running until it 
 | `renameParticipant(id, name, author)` | `Participant` | Renames it and its address handle; the old handle stays as an alias. Fails for a participant with no address channel. |
 | `resolveAddress(name, options?: { kinds? })` | `ResolvedAddress` | `{ participant, channel? }`: the one active participant whose id, name, or address handle or alias is exactly `name`. Throws `ambiguous_address` (exit `4`, `details.candidates`) or `unknown_address` (exit `5`). |
 | `participants(query?: { status?, registeredBy? })` | `Participant[]` | Ordered by id, for reconciliation. |
-| `addParticipant(participant: NewParticipant)` | `Participant` | **Deprecated**; use `registerParticipant`. Inserts or updates a bare `{ id, kind, name }` outside the registry, with no key or address channel. |
 
 ## Channels
 
@@ -187,9 +189,11 @@ Retracted and erased entries never match. Use it for writes that may happen only
 a decision:
 
 ```ts
+const { participant: council } = await store.resolveAddress('council')
+
 await store.appendUnless(
   'truss-auth',
-  { author: 'council', type: 'truss.ratify', parent: decision.id },
+  { author: council.id, type: 'truss.ratify', parent: decision.id },
   { parent: decision.id, types: ['truss.ratify', 'truss.override'] },
 )
 ```
@@ -237,7 +241,7 @@ not write, waiting for one until the timeout, which fails with `timeout`. It is 
 calls.
 
 ```ts
-const reply = await store.wait(question.id, { as: 'alice', timeoutMs: 60_000 })
+const reply = await store.wait(question.id, { as: alice.id, timeoutMs: 60_000 })
 ```
 
 ## Read state

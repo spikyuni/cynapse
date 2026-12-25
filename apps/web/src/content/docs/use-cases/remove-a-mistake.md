@@ -48,7 +48,17 @@ still point at their parent. Erasing removes the content for good. Both were add
 
 ## Scenario: a pasted token is removed
 
-**Given** a channel where the builder pasted a token and the reviewer replied:
+**Given** the builder and the reviewer are registered
+([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in builder reviewer; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+```
+
+**And** a channel where the builder pasted a token and the reviewer replied:
 
 ```console
 $ cynapse --as builder channel create notes-12 --type demo.notes --title "Notes on #12" \
@@ -98,10 +108,12 @@ erased jba6b2wz/97 in notes-12
 
 $ cynapse --as builder entry restore jba6b2wz/97
 error: jba6b2wz/97 was erased, so it cannot be restored
-help: restore a retracted entry with `cynapse entry restore <entry>`; an erased one is gone
+help: an erased entry is gone; write a new one
 ```
 
 ## Scenario: a channel is deleted, then restored
+
+`--kind work` leaves out the address channels that registration created.
 
 **When** the builder deletes the channel:
 
@@ -109,11 +121,11 @@ help: restore a retracted entry with `cynapse entry restore <entry>`; an erased 
 $ cynapse --as builder channel delete notes-12
 deleted notes-12
 
-$ cynapse channel list
+$ cynapse channel list --kind work
 0 channels found
 
-$ cynapse channel list --include-deleted
-notes-12  demo.notes  deleted  1 entries  Notes on #12
+$ cynapse channel list --kind work --include-deleted
+notes-12  demo.notes  deleted  1 entry  Notes on #12
 ```
 
 **Then** moving it to another lifecycle state restores it:
@@ -122,8 +134,8 @@ notes-12  demo.notes  deleted  1 entries  Notes on #12
 $ cynapse --as builder state lifecycle notes-12 active
 notes-12 is now active
 
-$ cynapse channel list
-notes-12  demo.notes  active  1 entries  Notes on #12
+$ cynapse channel list --kind work
+notes-12  demo.notes  active  1 entry  Notes on #12
 ```
 
 `channel delete --erase` also erases what is left: `deleted notes-12, erasing 1 entry`.

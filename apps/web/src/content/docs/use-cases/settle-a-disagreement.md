@@ -52,7 +52,19 @@ splits, the Council rules, once.
 
 ## Scenario: a split vote, ruled once
 
-**Given** the mission channel, and the disagreement raised in it:
+**Given** the parties are registered, the clerk as a `service` and the Council as a
+`human` ([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in conductor wf-docs wf-release; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+cynapse --as demo participant register demo:truss-ledger --kind service --name truss-ledger
+cynapse --as demo participant register demo:council --kind human --name council
+```
+
+**And** a mission channel, with the disagreement raised in it:
 
 ```console
 $ cynapse --as conductor channel create truss-pagination --type truss.mission \
@@ -102,17 +114,20 @@ $ cynapse --as truss-ledger state set truss-pagination escalation --type needs-i
 truss-pagination  escalation  needs-input  open → council
 ```
 
-**When** the Council's ruling is submitted twice, through the library:
+**When** the Council's ruling is submitted twice, through the library, saved as
+`ruling.mjs` in a directory with `cynapse` installed:
 
 ```js
 import { openStore } from 'cynapse'
 
 const store = openStore({ path: process.argv[2] })
+// The library takes ids, so look the Council's up by name.
+const { participant: council } = await store.resolveAddress('council')
 
 const rule = (body) =>
   store.appendUnless(
     'truss-pagination-arb',
-    { author: 'council', type: 'truss.ruling', body },
+    { author: council.id, type: 'truss.ruling', body },
     { types: ['truss.ruling'] },
   )
 

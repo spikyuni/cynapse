@@ -50,7 +50,7 @@ around the core is designed and not yet built. Status as of December 2026.
 | Part | Status | Page |
 | --- | --- | --- |
 | Work and address channels keyed by subject: kinds, owners, alias keys, `registerAddress` | Built (ADR-0012). A free-string `--key` still works | [Subjects and channel kinds](/cynapse/concepts/subjects/) |
-| Participant registry, `resolveAddress`, retirement | Built (ADR-0013). Any `--as` value still creates a participant on first use | [Participants](/cynapse/concepts/participants/#registration) |
+| Participant registry, `resolveAddress`, retirement | Built (ADR-0013). Only registration creates a participant, added after 0.1.0 | [Participants](/cynapse/concepts/participants/#registration) |
 | Messaging reads: followed threads in `unread`, `excludeTags` and `excludeAuthors`, `entry wait` | Built (ADR-0013) | [Messaging](/cynapse/concepts/messaging/) |
 | The change token, `changes` | Built (ADR-0013) | [Messaging](/cynapse/concepts/messaging/#knowing-that-something-arrived) |
 | Owner-only `cynapse.handled` on address channels | Built (ADR-0013) | [Messaging](/cynapse/concepts/messaging/#seen-versus-handled) |

@@ -37,8 +37,11 @@ cynapse --db /tmp/demo.dna dev seed
 
 ```text
 seeded /tmp/demo.dna
-13 channels, 93 entries, 15 participants
+29 channels, 93 entries, 16 participants
 council: 47 unread, 2 open needs-input
+  seed  cynapse.participant  active  0 entries
+  council  cynapse.participant  active  0 entries
+  …
   init-agent-comms  sdd.initiative  active  3 entries
   epic-store  sdd.epic  active  3 entries
   epic-viewer  sdd.epic  active  1 entries

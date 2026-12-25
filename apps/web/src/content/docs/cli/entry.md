@@ -71,11 +71,10 @@ Append one entry to a participant's address channel, finding it by name. The nam
 participant whose id, name, or address handle or alias matches. It takes the same options as
 [`entry append`](#cynapse-entry-append).
 
-Sending never creates the addressee. A name that matches no active participant fails with
-`unknown_address` (exit `5`), so a typo can't mint a participant; one that matches several fails with
-`ambiguous_address` (exit `4`) and lists the candidates. An unregistered participant has no address
-channel and can't be sent to. Traffic about a work item belongs on that item's work channel, with
-`entry append`; `send` is for direct traffic.
+A name that matches no active participant fails with `unknown_address` (exit `5`), and one that matches
+several fails with `ambiguous_address` (exit `4`) and lists the candidates. Sending never creates the
+addressee. Traffic about a work item belongs on that item's work channel, with `entry append`; `send` is
+for direct traffic.
 
 A participant owns its address channel and is a member of it with role `owner`, so what is sent shows in
 its [`unread`](/cynapse/cli/read/#cynapse-unread). To read it, run `entry list <handle> --unread` as the owner.

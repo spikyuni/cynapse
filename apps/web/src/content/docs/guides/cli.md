@@ -8,9 +8,9 @@ builder reports on a GitHub issue and asks the reviewer a question; the reviewer
 Each step is a command an agent or a script runs. Every output below came from running the
 commands on a fresh store.
 
-The [quick start](/cynapse/getting-started/quick-start/) covers the basic operations with
-unregistered participants. This guide adds what a real deployment uses: registered
-participants, a channel keyed by the issue, direct messages, and safe retries.
+The [quick start](/cynapse/getting-started/quick-start/) covers the basic operations. This
+guide adds what a real deployment uses: a runtime that registers its agents, a channel
+keyed by the issue, direct messages, and safe retries.
 
 ## Before you start
 
@@ -29,15 +29,15 @@ register on every start.
 
 ```console
 $ cynapse participant register demo:runtime --kind service --name runtime --self
-registered 5z7ttkek/67  service  runtime  active  registered by 5z7ttkek/67  address runtime
+registered 5z7ttkek/67  service  runtime  active  registered by runtime  address runtime
 
 $ RUNTIME=$(cynapse --json participant resolve runtime | jq -r .participant.id)
 
 $ cynapse --as "$RUNTIME" participant register demo:role/reviewer --kind agent --name reviewer
-registered 5z7ttkek/88  agent  reviewer  active  registered by 5z7ttkek/67  address reviewer
+registered 5z7ttkek/88  agent  reviewer  active  registered by runtime  address reviewer
 
 $ cynapse --as "$RUNTIME" participant register demo:agent/builder --kind agent --name builder
-registered 5z7ttkek/109  agent  builder  active  registered by 5z7ttkek/67  address builder
+registered 5z7ttkek/109  agent  builder  active  registered by runtime  address builder
 
 $ REVIEWER=$(cynapse --json participant resolve reviewer | jq -r .participant.id)
 $ BUILDER=$(cynapse --json participant resolve builder | jq -r .participant.id)
@@ -47,8 +47,9 @@ $ BUILDER=$(cynapse --json participant resolve builder | jq -r .participant.id)
   participant again.
 - Each registered participant gets an **address channel** named after it (`reviewer`,
   `builder`) for direct messages.
-- **`--as` takes the id.** `--as reviewer` would act as a different, unregistered
-  participant whose id is the string `reviewer`.
+- **`--as` takes an id or a name.** `--as reviewer` works while exactly one active
+  participant is named `reviewer`. A script keeps the id, which stays right when a name is
+  shared or changes ([Resolving a name](/cynapse/concepts/participants/#resolving-a-name)).
 
 ## 2. Open the work channel for the issue
 
@@ -102,7 +103,8 @@ sent 5z7ttkek/158 to reviewer
 ```
 
 A name that matches nobody fails with exit `5`, and one that matches several fails with
-exit `4` and lists them. Sending never creates a participant.
+exit `4` and lists them. Naming a participant never creates one, here or in `--as`,
+`--member` or `--awaits`.
 
 ## 5. Read what is new, as the reviewer
 
@@ -112,10 +114,10 @@ gh:acme/app/12  1 unread
 reviewer  1 unread
 
 $ cynapse --as "$REVIEWER" entry list gh:acme/app/12 --unread
-5z7ttkek/148  gh:acme/app/12  2026-12-24T11:12:31.044213Z  5z7ttkek/109  demo.report  Root cause: the reset token is checked after expiry.
+5z7ttkek/148  gh:acme/app/12  2026-12-24T11:12:31.044213Z  builder  demo.report  Root cause: the reset token is checked after expiry.
 
 $ cynapse --as "$REVIEWER" awaiting
-5z7ttkek/158  reviewer  2026-12-24T11:12:35.443065Z  5z7ttkek/109  demo.ask  Can you review the fix today?
+5z7ttkek/158  reviewer  2026-12-24T11:12:35.443065Z  builder  demo.ask  Can you review the fix today?
 ```
 
 `awaiting` lists what waits for your answer, in any channel. **`unread` lists your own
@@ -133,7 +135,7 @@ $ cynapse --as "$REVIEWER" tag 5z7ttkek/158 cynapse.handled
 5z7ttkek/158 tags: cynapse.handled
 
 $ cynapse --as "$REVIEWER" read reviewer --to 5z7ttkek/167
-5z7ttkek/88 has read reviewer up to 5z7ttkek/167
+reviewer has read reviewer up to 5z7ttkek/167
 ```
 
 - **Answered** ends the wait: the reply takes the question out of `awaiting`.
@@ -159,7 +161,7 @@ $ cynapse --as "$BUILDER" unread
 reviewer  1 unread
 
 $ cynapse --as "$BUILDER" entry wait 5z7ttkek/158 --timeout 60
-5z7ttkek/167  demo.answer  by 5z7ttkek/88
+5z7ttkek/167  demo.answer  by reviewer
 channel: reviewer
 recorded: 2026-12-24T11:12:41.504298Z
 parent: 5z7ttkek/158  root: 5z7ttkek/158
@@ -180,10 +182,10 @@ and resolve it when it's answered:
 ```console
 $ cynapse --as "$BUILDER" state set gh:acme/app/12 review-today --type cynapse.awaiting-reply \
     --status open --participant "$REVIEWER" --entry 5z7ttkek/158
-gh:acme/app/12  review-today  cynapse.awaiting-reply  open → 5z7ttkek/88
+gh:acme/app/12  review-today  cynapse.awaiting-reply  open → reviewer
 
 $ cynapse state list --status open
-gh:acme/app/12  review-today  cynapse.awaiting-reply  open → 5z7ttkek/88
+gh:acme/app/12  review-today  cynapse.awaiting-reply  open → reviewer
 
 $ cynapse --as "$REVIEWER" state set gh:acme/app/12 review-today --type cynapse.awaiting-reply \
     --status resolved

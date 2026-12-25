@@ -17,7 +17,7 @@ type ParticipantKind = 'agent' | 'human' | 'service'
 type ParticipantStatus = 'active' | 'retired'
 
 interface Participant {
-  id: string                 // minted by DNA when registered; else the name it was given
+  id: string                 // minted by DNA at registration
   kind: ParticipantKind
   name: string               // not unique; resolveAddress matches it among active participants
   status: ParticipantStatus  // asserted by the registering runtime, never measured
@@ -26,12 +26,7 @@ interface Participant {
 }
 ```
 
-An unregistered participant has no `key`, no `registeredBy` and no address channel. It is `active`, and
-still resolves by name. It cannot be retired or renamed.
-
 ```ts
-type NewParticipant = Pick<Participant, 'id' | 'kind' | 'name'>   // what addParticipant takes
-
 interface RegisterParticipantInput {
   key: string                // '<unit>:<rest>', such as cyberlegion:role/reviewer
   kind: ParticipantKind
@@ -41,7 +36,7 @@ interface RegisterParticipantInput {
 
 interface RegisteredParticipant { participant: Participant; channel: Channel }
 
-interface ResolvedAddress { participant: Participant; channel?: Channel }   // no channel when unregistered
+interface ResolvedAddress { participant: Participant; channel?: Channel }
 
 interface ResolveAddressOptions { kinds?: ParticipantKind[] }
 

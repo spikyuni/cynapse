@@ -22,11 +22,12 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ```console
 $ npm install -g cynapse
+# with alice and bob registered, and the channel review-12 open:
 $ cynapse --as alice entry append review-12 --type demo.question --body "Can a read cursor move backward?"
-appended t6cbx990/97 to review-12
+appended t6cbx990/144 to review-12
 
 $ cynapse --as bob entry list review-12 --unread
-t6cbx990/97  review-12  2026-12-24T11:11:40.700693Z  alice  demo.question  Can a read cursor move backward?
+t6cbx990/144  review-12  2026-12-24T11:11:40.700693Z  alice  demo.question  Can a read cursor move backward?
 ```
 
 <CardGrid>

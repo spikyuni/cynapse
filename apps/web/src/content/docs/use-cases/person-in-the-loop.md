@@ -45,7 +45,16 @@ question with one command, answers where it was asked, and clears the wait.
 
 ## Scenario: the Council decides a mission question
 
-**Given** a mission channel with the conductor and the Council as members:
+**Given** the conductor and the Council are registered, the Council as a `human`
+([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+cynapse --as demo participant register demo:conductor --kind agent --name conductor
+cynapse --as demo participant register demo:council --kind human --name council
+```
+
+**And** a mission channel has them as members:
 
 ```console
 $ cynapse --as conductor channel create m-entry-order --type sdd.mission \

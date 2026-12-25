@@ -76,10 +76,10 @@ command, or once with `CYNAPSE_PARTICIPANT`:
 export CYNAPSE_PARTICIPANT=alice
 ```
 
-`--as` takes a participant's id. A name the store hasn't seen becomes a new participant on
-first use. A registered participant's id is minted by DNA; [Use the CLI](/cynapse/guides/cli/) shows
-how to look one up. Examples on this site that leave out `--as` assume
-`CYNAPSE_PARTICIPANT` is set.
+Both take a registered participant's id or the exact name of one active participant, so
+[register](/cynapse/cli/participant/#cynapse-participant-register) `alice` before acting as
+`alice`; the [quick start](/cynapse/getting-started/quick-start/) shows how. Examples on
+this site that leave out `--as` assume `CYNAPSE_PARTICIPANT` is set.
 
 ## Run from source
 

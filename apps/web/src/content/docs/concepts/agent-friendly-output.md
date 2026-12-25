@@ -33,10 +33,10 @@ A query that matches nothing names what it found none of, instead of printing no
 A caller can tell "nothing matched" from "the command did nothing".
 
 ```console
-$ cynapse --as zed unread
+$ cynapse --as alice unread
 0 unread channels found
 
-$ cynapse --as zed --json unread
+$ cynapse --as alice --json unread
 {
   "count": 0,
   "entity": "unread channels",

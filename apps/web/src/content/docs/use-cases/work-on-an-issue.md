@@ -48,7 +48,18 @@ whatever they call it, lands in the same place.
 
 ## Scenario: a docs agent picks up the issue after the decision
 
-**Given** the builder opened the issue's channel with three members:
+**Given** the participants are registered, CI as a `service`
+([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in builder reviewer docs-agent; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+cynapse --as demo participant register demo:ci --kind service --name ci
+```
+
+**And** the builder opened the issue's channel with three members:
 
 ```console
 $ cynapse --as builder channel create gh:acme/app/12 --store gh --native-id I_kwDOAbc012 \

@@ -65,7 +65,7 @@ sent jkn7j90t/134 to reviewer
 
 ```console
 $ cynapse --as "$REVIEWER" awaiting
-jkn7j90t/134  reviewer  2026-12-24T11:14:31.569243Z  jkn7j90t/109  demo.ask  Is the login fix safe to merge?
+jkn7j90t/134  reviewer  2026-12-24T11:14:31.569243Z  builder  demo.ask  Is the login fix safe to merge?
 ```
 
 **When** the reviewer answers, marks the question handled, and marks what it read:
@@ -79,7 +79,7 @@ $ cynapse --as "$REVIEWER" tag jkn7j90t/134 cynapse.handled
 jkn7j90t/134 tags: cynapse.handled
 
 $ cynapse --as "$REVIEWER" read reviewer --to jkn7j90t/143
-jkn7j90t/88 has read reviewer up to jkn7j90t/143
+reviewer has read reviewer up to jkn7j90t/143
 ```
 
 **Then** the builder sees the reply and gets it from `entry wait`:
@@ -89,7 +89,7 @@ $ cynapse --as "$BUILDER" unread
 reviewer  1 unread
 
 $ cynapse --as "$BUILDER" entry wait jkn7j90t/134 --timeout 30
-jkn7j90t/143  demo.answer  by jkn7j90t/88
+jkn7j90t/143  demo.answer  by reviewer
 channel: reviewer
 recorded: 2026-12-24T11:14:35.418736Z
 parent: jkn7j90t/134  root: jkn7j90t/134
@@ -106,8 +106,8 @@ Yes. Merge after CI.
 ```console
 $ cynapse --as "$BUILDER" entry send reviewer --type demo.ask --body "Who reviews docs?"
 error: "reviewer" names 2 active participants; address one by its id:
-  jkn7j90t/153  human  reviewer  registered by jkn7j90t/67
-  jkn7j90t/88  agent  reviewer  registered by jkn7j90t/67
+  jkn7j90t/153  human  reviewer
+  jkn7j90t/88  agent  reviewer
 help: pass one of the candidates by id, or a more specific name
 ```
 
@@ -115,7 +115,7 @@ help: pass one of the candidates by id, or a more specific name
 
 ```console
 $ cynapse participant resolve reviewer --kind agent
-jkn7j90t/88  agent  reviewer  active  registered by jkn7j90t/67  address reviewer
+jkn7j90t/88  agent  reviewer  active  registered by runtime  address reviewer
 ```
 
 ## Related

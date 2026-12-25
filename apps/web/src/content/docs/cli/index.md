@@ -49,8 +49,10 @@ no participant: pass --as <participant> or set CYNAPSE_PARTICIPANT
 Read-only commands (`channel list`, `channel tree`, `entry show`, `state list`, …) do not need one.
 `channel show` accepts one and, when given, adds the participant's unread count to the briefing.
 
-The first time a participant id is used it is registered automatically as an `agent` named after
-its id. See [Participants](/cynapse/concepts/participants/).
+`<participant>`, here and in every command and option, is a registered participant's id or the exact name
+of one active participant. Naming one never creates it: a name nobody has fails with `unknown_address`
+(exit `5`), and a shared one with `ambiguous_address` (exit `4`). See
+[Participants](/cynapse/concepts/participants/).
 
 ## Channel and entry references
 
@@ -143,8 +145,8 @@ A failure that gets its own code later moves out of `failure`; a code above neve
 | `1` | The command ran and failed; `error.code` above says why. A failed load test also exits `1`. |
 | `2` | Usage error: unknown flag or subcommand, a command group run without a subcommand (the error lists its subcommands), missing `--as`, an option value that does not parse (`--data`, `--value`, `--limit`, `--port`, …), `--membership`, `--kind` or `--status` outside its set, `--store` without `--native-id` (or the reverse), `--kind address` without `--owner`, `tag` with nothing to do, `dev seed --reset` without `--db`. |
 | `3` | Timed out: `entry wait` saw no reply within `--timeout` (`timeout`). |
-| `4` | Ambiguous address: `participant resolve` or `entry send` named more than one active participant (`ambiguous_address`). |
-| `5` | Unknown address: `participant resolve` or `entry send` named no active participant (`unknown_address`). |
+| `4` | Ambiguous address: a participant name matched more than one active participant (`ambiguous_address`). |
+| `5` | Unknown address: a participant name matched no active participant (`unknown_address`). |
 
 The same constants are exported as `EXIT_OK`, `EXIT_FAILURE`, `EXIT_USAGE`, `EXIT_TIMEOUT`,
 `EXIT_AMBIGUOUS_ADDRESS` and `EXIT_UNKNOWN_ADDRESS`. See

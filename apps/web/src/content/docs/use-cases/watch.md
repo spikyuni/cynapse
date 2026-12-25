@@ -43,8 +43,10 @@ is its own cursor.
 
 ## Scenario: an auditor follows a builder
 
-**Given** a registered `reviewer`, with `$REVIEWER` holding its id, and one message from
-`builder` waiting in its address channel. The auditor took a change token earlier:
+**Given** a registered `reviewer`, `builder` and `auditor`, with `$REVIEWER` holding the
+reviewer's id ([Use the CLI](/cynapse/guides/cli/#1-register-the-participants) shows how);
+the work channel `gh:acme/app/12`; and one message from `builder` waiting in the reviewer's
+address channel. The auditor took a change token earlier:
 `TOKEN=$(cynapse --json changes | jq -r .token)`.
 
 **When** the auditor reads the reviewer's mail and marks it read for itself:

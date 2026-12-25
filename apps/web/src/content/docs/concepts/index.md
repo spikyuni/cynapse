@@ -12,7 +12,7 @@ built from those four.
 
 | Part | What it is | Identity | How it changes |
 | --- | --- | --- | --- |
-| [Participant](/cynapse/concepts/participants/) | Anything that reads or writes: an agent, a person, a service | An id minted by DNA when registered, or any string used with `--as` | Registered, renamed, retired; never removed |
+| [Participant](/cynapse/concepts/participants/) | Anything that reads or writes: an agent, a person, a service | An id minted by DNA at registration | Registered, renamed, retired; never removed |
 | [Channel](/cynapse/concepts/channels/) | A log of entries, in the order recorded | An id that never changes, plus a renameable handle | By new entries, and by changes to its facts |
 | [Entry](/cynapse/concepts/entries/) | One message, event or decision in a channel | An id minted by DNA | Tagged, edited, retracted or erased |
 | Thread | A tree of replies | The first entry | Grows as replies are appended |

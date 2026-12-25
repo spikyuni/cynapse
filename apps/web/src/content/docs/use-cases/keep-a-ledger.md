@@ -51,7 +51,17 @@ so the distilled record can't drift from the raw one.
 
 ## Scenario: a successor reads a finished mission
 
-**Given** a mission whose steps, gates and decision were recorded:
+**Given** the conductor, the judges and the successor are registered
+([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in conductor spec-judge impl-judge successor; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+```
+
+**And** a mission whose steps, gates and decision were recorded:
 
 ```console
 $ cynapse --as conductor channel create m-channel-ids --type sdd.mission \

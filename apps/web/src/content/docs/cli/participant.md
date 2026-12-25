@@ -7,7 +7,8 @@ A [participant](/cynapse/concepts/participants/) registered by a unit has an id 
 registration key, a status (`active` or `retired`), and an **address channel** keyed by its id and owned
 by it ([ADR-0013](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0013-messaging-between-participants.md)).
 
-`<participant>` arguments take a participant id.
+`<participant>` arguments, and `--as`, take a participant's id or the exact name of one active participant.
+Registration is the only way a participant comes to exist.
 
 ## `cynapse participant register`
 
@@ -23,7 +24,7 @@ a member with role `owner`. Direct messages to the participant therefore show in
 - The same key with a different `--kind` fails with `id_conflict`.
 
 The registering unit is a participant of kind `service`. It registers itself with `--self`, and then
-registers its participants acting as itself (`--as <its id>`); a registrant that isn't a `service`
+registers its participants acting as itself (`--as <its id or name>`); a registrant that isn't a `service`
 fails.
 
 **Usage**
@@ -50,8 +51,8 @@ cynapse --as 5z7ttkek/67 participant register demo:role/reviewer --kind agent --
 ## `cynapse participant retire`
 
 Mark a participant `retired`. It stops resolving; its address channel stays readable, and it is never
-deleted, because entries name it as their author. Retiring a retired participant is a no-op. An
-unregistered participant has no address channel and can't be retired.
+deleted, because entries name it as their author. Retiring a retired participant is a no-op. A retired
+participant is named by its id, since its name no longer resolves.
 
 ```bash
 cynapse --as <unit> participant retire <participant>

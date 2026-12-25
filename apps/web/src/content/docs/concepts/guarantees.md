@@ -90,8 +90,8 @@ cynapse is pull-only. Nothing is pushed to a reader, and nothing is redelivered 
 ## Identity
 
 cynapse records the participant that each call names, with `--as`,
-`$CYNAPSE_PARTICIPANT` or an `author` field, and doesn't verify it. A name it hasn't seen
-becomes a new participant. The one rule that depends on the caller, that only an address
+`$CYNAPSE_PARTICIPANT` or an `author` field, and doesn't verify it. It refuses a participant
+that isn't registered. The one rule that depends on the caller, that only an address
 channel's owner may set `cynapse.handled`, keeps one owner's triage set consistent. It
 doesn't prove who the caller is.
 
