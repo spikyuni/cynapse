@@ -1,0 +1,302 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-sqwkslbk"><head><meta name="robots" content="noindex"><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Guarantees and limits | cynapse</title><link rel="canonical" href="https://cyberuni.github.io/cynapse/pr-preview/pr-121/concepts/guarantees/"/><link rel="sitemap" href="/cynapse/pr-preview/pr-121/sitemap-index.xml"/><link rel="shortcut icon" href="/cynapse/pr-preview/pr-121/img/logo.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.0"/><meta name="generator" content="Starlight v0.42.6"/><meta property="og:title" content="Guarantees and limits"/><meta property="og:type" content="article"/><meta property="og:url" content="https://cyberuni.github.io/cynapse/pr-preview/pr-121/concepts/guarantees/"/><meta property="og:locale" content="en"/><meta property="og:description" content="What cynapse promises about ordering, idempotency, atomicity, concurrency, durability, delivery and change notification, what happens on failure, and what it deliberately doesn't do."/><meta property="og:site_name" content="cynapse"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="What cynapse promises about ordering, idempotency, atomicity, concurrency, durability, delivery and change notification, what happens on failure, and what it deliberately doesn't do."/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/cynapse/pr-preview/pr-121/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/cynapse/pr-preview/pr-121/_astro/common.wlSKzFev.css"><style>@layer starlight.components{svg:where(.astro-7hbz5kse){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/cynapse/pr-preview/pr-121/_astro/page.cNngjUgL.js"></script></head><body class="astro-sqwkslbk"><a class="sl-skip-link astro-jrc5vyt5" href="#_top">Skip to content</a><div class="page sl-flex astro-3dr2qfie"><header class="header astro-3dr2qfie"><div class="header astro-in4hkxev"><div class="title-wrapper sl-flex astro-in4hkxev"><a href="/cynapse/pr-preview/pr-121/" class="site-title sl-flex astro-2syv453h"><img class="light:sl-hidden print:hidden astro-2syv453h" alt="cynapse" src="/cynapse/pr-preview/pr-121/_astro/logo-dark.C7Uf-WjL.svg" width="128" height="128"><img class="dark:sl-hidden print:block astro-2syv453h" alt="cynapse" src="/cynapse/pr-preview/pr-121/_astro/logo-light.Ba62Cpo0.svg" width="128" height="128"><span class="astro-2syv453h" translate="no">cynapse</span></a></div><div class="sl-flex print:hidden astro-in4hkxev"><site-search class="astro-in4hkxev astro-4nvsazpq" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-4nvsazpq"><svg aria-hidden="true" class="astro-4nvsazpq astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-4nvsazpq" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-4nvsazpq" style="display: none;"><kbd class="astro-4nvsazpq">Ctrl</kbd><kbd class="astro-4nvsazpq">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-4nvsazpq"><div class="dialog-frame sl-flex astro-4nvsazpq"><button data-close-modal class="sl-flex md:sl-hidden astro-4nvsazpq">Cancel</button><div class="search-container astro-4nvsazpq"><div id="starlight__search" class="astro-4nvsazpq"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/cynapse/pr-preview/pr-121/_astro/Search.astro_astro_type_script_index_0_lang.BjxrlPb3.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-in4hkxev"><div class="sl-flex social-icons astro-in4hkxev"><a href="https://github.com/spikyuni/cynapse" rel="me" class="sl-flex astro-nkx56xze"><span class="sr-only astro-nkx56xze">GitHub</span><svg aria-hidden="true" class="astro-nkx56xze astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-4x7wdaoh"><span class="sr-only astro-4x7wdaoh">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-4x7wdaoh astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-4x7wdaoh"><option value="dark" class="astro-4x7wdaoh">Dark</option><option value="light" class="astro-4x7wdaoh">Light</option><option value="auto" selected class="astro-4x7wdaoh">Auto</option></select><svg aria-hidden="true" class="icon caret astro-4x7wdaoh astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-3dr2qfie" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-xj2izzbn"><svg aria-hidden="true" class="open-menu astro-xj2izzbn astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-xj2izzbn astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-xj2izzbn">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-3dr2qfie"><div class="sidebar-content sl-flex astro-3dr2qfie"><sl-sidebar-state-persist data-hash="004furo" class="astro-7e3hkn3h"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/what-is/" class="large astro-nhbru5p2"><span class="astro-nhbru5p2">What is cynapse</span></a></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Get started</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/getting-started/install/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Install</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/getting-started/quick-start/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Quick start</span></a></li></ul></details></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Use cases</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Overview</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/ask-a-role/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Ask a role</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/work-on-an-issue/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Work on an issue</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/person-in-the-loop/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Bring a person in</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/run-agents/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Run agents</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/settle-a-disagreement/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Settle a disagreement</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/keep-a-ledger/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Keep a ledger</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/watch/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Watch without disturbing</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/use-cases/remove-a-mistake/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Remove a mistake</span></a></li></ul></details></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Guides</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/guides/cli/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Use the CLI</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/guides/library/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Use the library</span></a></li></ul></details></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Concepts</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">The model</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/guarantees/" aria-current="page" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Guarantees and limits</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/channels/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Channels</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/entries/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Entries</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/participants/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Participants</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/read-state/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Read state</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/messaging/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Messaging</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/subjects/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Subjects and channel kinds</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/state-and-lifecycle/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">State and lifecycle</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/types-tags-traits/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Types, tags and traits</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/views/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Views</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/storage/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Storage</span></a></li></ul></details></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">CLI reference</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Overview</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/concepts/agent-friendly-output/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Agent-friendly output</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/channel/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">channel</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/entry/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">entry</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/participant/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">participant</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/read/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">read / unread / changes</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/tag/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">tag</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/state/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">state</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/gui/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">gui</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/cli/dev/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">dev</span></a></li></ul></details></li><li class="astro-nhbru5p2"><details open class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Library API</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/api/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Overview</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/api/store/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Store</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/api/types/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Types</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/api/refs/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Refs</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/api/ids/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Ids and errors</span></a></li></ul></details></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/public-contract/" class="large astro-nhbru5p2"><span class="astro-nhbru5p2">Public contract</span></a></li><li class="astro-nhbru5p2"><details class="astro-nhbru5p2"><summary class="astro-nhbru5p2"><span class="group-label astro-nhbru5p2"><span class="large astro-nhbru5p2">Design</span></span><svg aria-hidden="true" class="caret astro-nhbru5p2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-nhbru5p2"><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/design/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">How it fits together</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/design/scope/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">What cynapse stores</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/design/runtime/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">cynapse and the runtime</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/design/status/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Status</span></a></li><li class="astro-nhbru5p2"><a href="/cynapse/pr-preview/pr-121/design/decisions/" class="astro-nhbru5p2"><span class="astro-nhbru5p2">Decisions</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-fgzlthaq"><div class="social-icons astro-fgzlthaq"><a href="https://github.com/spikyuni/cynapse" rel="me" class="sl-flex astro-nkx56xze"><span class="sr-only astro-nkx56xze">GitHub</span><svg aria-hidden="true" class="astro-nkx56xze astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-4x7wdaoh"><span class="sr-only astro-4x7wdaoh">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-4x7wdaoh astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-4x7wdaoh"><option value="dark" class="astro-4x7wdaoh">Dark</option><option value="light" class="astro-4x7wdaoh">Light</option><option value="auto" selected class="astro-4x7wdaoh">Auto</option></select><svg aria-hidden="true" class="icon caret astro-4x7wdaoh astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-3dr2qfie"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-wbym7qyq"><aside class="right-sidebar-container print:hidden astro-wbym7qyq"><div class="right-sidebar astro-wbym7qyq"><div class="lg:sl-hidden astro-mpxuacri"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-cg7aaum2"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-cg7aaum2"><details id="starlight__mobile-toc" class="astro-cg7aaum2"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-cg7aaum2"><span class="toggle sl-flex astro-cg7aaum2">On this page<svg aria-hidden="true" class="caret astro-cg7aaum2 astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-cg7aaum2"></span></summary><div class="dropdown astro-cg7aaum2"><ul class="isMobile astro-ry5h5gc3" style="--depth: 0;"><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#_top" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Overview</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#ordering" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Ordering</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#idempotency" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Idempotency</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#atomicity" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Atomicity</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#concurrency" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Concurrency</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#durability" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Durability</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#delivery" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Delivery</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#change-notification" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Change notification</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#deletion" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Deletion</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#identity" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Identity</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#failure-modes" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Failure modes</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#what-cynapse-doesnt-do" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">What cynapse doesn’t do</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#related" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Related</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/cynapse/pr-preview/pr-121/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-mpxuacri"><div class="sl-container astro-mpxuacri"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-ry5h5gc3" style="--depth: 0;"><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#_top" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Overview</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#ordering" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Ordering</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#idempotency" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Idempotency</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#atomicity" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Atomicity</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#concurrency" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Concurrency</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#durability" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Durability</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#delivery" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Delivery</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#change-notification" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Change notification</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#deletion" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Deletion</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#identity" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Identity</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#failure-modes" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Failure modes</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#what-cynapse-doesnt-do" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">What cynapse doesn’t do</span></a></li><li style="--depth: 0;" class="astro-ry5h5gc3"><a href="#related" style="--depth: 0;" class="astro-ry5h5gc3"><span style="--depth: 0;" class="astro-ry5h5gc3">Related</span></a></li></ul></nav></starlight-toc><script type="module" src="/cynapse/pr-preview/pr-121/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-wbym7qyq"><main data-pagefind-body class="astro-sqwkslbk" lang="en" dir="ltr"><div class="content-panel astro-kjfazces"><div class="sl-container astro-kjfazces"><h1 id="_top" class="astro-xgjum5h6">Guarantees and limits</h1></div></div><div class="content-panel astro-kjfazces"><div class="sl-container astro-kjfazces"><div class="sl-markdown-content"><p>cynapse is a storage layer that other tools build on, like a database. This page states
+what it promises, and where each promise stops. Everything here describes the SQLite store
+on one machine, which is the only store that exists.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="ordering">Ordering</h2><a class="sl-anchor-link" href="#ordering"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Ordering”</span></a></div>
+<ul>
+<li><strong>Each channel has one total order: <code dir="auto">seq</code>.</strong> The first entry is <code dir="auto">1</code>, and each new entry
+gets the channel’s last <code dir="auto">seq</code> + 1, assigned while the store’s write lock is held. Two
+writers never get the same <code dir="auto">seq</code>, and no <code dir="auto">seq</code> is skipped.</li>
+<li><strong><code dir="auto">seq</code> is arrival order,</strong> not creation order. <code dir="auto">createdAt</code> comes from the writer’s
+clock; <code dir="auto">recordedAt</code> is when the entry arrived.</li>
+<li><strong>A deleted entry keeps its <code dir="auto">seq</code></strong> as a tombstone, so the sequence still has no gaps
+(<a href="#deletion">Deletion</a>).</li>
+<li><strong>There is no order across channels.</strong> <code dir="auto">search</code>, which reads several channels, sorts by
+entry id, which is the writer’s clock for a minted id. The <a href="#change-notification">change token</a>
+is not an order of entries either.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="idempotency">Idempotency</h2><a class="sl-anchor-link" href="#idempotency"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Idempotency”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Repeating it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Append with an <code dir="auto">id</code></td>
+<td>Same <code dir="auto">id</code> and same payload returns the stored entry. A different payload fails with <code dir="auto">id_conflict</code>.</td>
+</tr>
+<tr>
+<td>Append without an <code dir="auto">id</code></td>
+<td>Writes a new entry every time. A retry after an unknown outcome can write twice.</td>
+</tr>
+<tr>
+<td>Create a channel from a subject, anchor or key</td>
+<td>Returns the existing channel (<a href="/cynapse/pr-preview/pr-121/concepts/channels/#identity">Channels</a>).</td>
+</tr>
+<tr>
+<td>Create a channel with only a handle</td>
+<td>Fails, because the handle is taken.</td>
+</tr>
+<tr>
+<td>Register a participant</td>
+<td>A live key returns the existing participant. The same key with another kind fails with <code dir="auto">id_conflict</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">appendUnless</code></td>
+<td>Writes only if no entry matches the condition, checked inside the write. Of two racing writers, at most one lands.</td>
+</tr>
+<tr>
+<td>Delete an entry or a channel</td>
+<td>With nothing new to erase, returns the entry that logged the delete.</td>
+</tr>
+<tr>
+<td>Move a cursor</td>
+<td>Never moves it backwards.</td>
+</tr>
+<tr>
+<td><code dir="auto">state set</code></td>
+<td>Always writes. The later write wins.</td>
+</tr>
+</tbody>
+</table>
+<p>To make an append safe to retry, choose its <code dir="auto">id</code> before the first attempt, for example
+with <code dir="auto">uuidgen</code>, and pass the same <code dir="auto">id</code> on every retry.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="atomicity">Atomicity</h2><a class="sl-anchor-link" href="#atomicity"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Atomicity”</span></a></div>
+<ul>
+<li><strong>Each store call is one transaction.</strong> It commits whole or not at all.</li>
+<li><strong>A metadata change and the <code dir="auto">cynapse.*</code> entry that records it commit together.</strong> A
+channel’s log never disagrees with its current state.</li>
+<li>Registering a participant creates the participant, its address channel and the
+<code dir="auto">cynapse.participant.registered</code> entry in one transaction.</li>
+<li><strong>A CLI command can make several calls.</strong> <code dir="auto">channel create --member … --context …</code> creates
+the channel, then adds each member and each context reference in separate transactions.
+<code dir="auto">tag</code> with tags to add and <code dir="auto">--remove</code> writes twice. If the process stops in between, the
+earlier calls stay.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="concurrency">Concurrency</h2><a class="sl-anchor-link" href="#concurrency"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Concurrency”</span></a></div>
+<ul>
+<li><strong>Many processes on one machine can use one store at once,</strong> with no daemon. The load
+test holds <code dir="auto">seq</code> unique and gap-free with 32 concurrent writer processes.</li>
+<li><strong>There is one write lock per store, not per channel.</strong> Writes to any channels take turns.
+Each write is short, so the turns are short.</li>
+<li><strong>A writer waits up to 10 seconds for the lock,</strong> then fails with
+<code dir="auto">database is locked</code> (exit <code dir="auto">1</code>, code <code dir="auto">busy</code>). Retry it.</li>
+<li><strong>A reader doesn’t wait for writers.</strong> Opening a current store reads its schema version
+without a lock. Only the first open after an upgrade, which migrates the schema, takes
+the write lock and can wait behind a writer.</li>
+<li><strong>The file must be on a local filesystem, used by processes on one host.</strong> SQLite’s
+write-ahead log needs shared memory between them. A network filesystem isn’t supported.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="durability">Durability</h2><a class="sl-anchor-link" href="#durability"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Durability”</span></a></div>
+<ul>
+<li><strong>A committed write survives a crash of the process</strong> that made it.</li>
+<li><strong>A power loss or an operating system crash can lose the latest commits.</strong> The store runs
+with <code dir="auto">synchronous = NORMAL</code>. The file stays consistent; it rolls back to an earlier
+commit.</li>
+<li><strong>Nothing expires.</strong> Entries, tombstones, cursors and state records stay until you delete
+them. The file grows (<a href="/cynapse/pr-preview/pr-121/concepts/storage/#growth">Storage</a>).</li>
+<li><strong>A database opens in every later release.</strong> Opening it migrates the schema forward in
+one transaction. A database from a newer cynapse is refused with <code dir="auto">schema_too_new</code> and not
+written to. There are no backward migrations.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="delivery">Delivery</h2><a class="sl-anchor-link" href="#delivery"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Delivery”</span></a></div>
+<p>cynapse is pull-only. Nothing is pushed to a reader, and nothing is redelivered on a timer.</p>
+<ul>
+<li><strong>A cursor is a high-water mark per participant per channel.</strong> Everything at or below it
+counts as read. It never moves backwards.</li>
+<li><strong>Entries you wrote are never unread for you.</strong></li>
+<li><strong>At-least-once processing is the reader’s pattern:</strong> list unread entries, act on them,
+then <code dir="auto">read --to &lt;seq&gt;</code> with the last one you processed. A reader that stops before
+<code dir="auto">read</code> sees the same entries next time (<a href="/cynapse/pr-preview/pr-121/concepts/read-state/#reading-without-missing-an-entry">Read state</a>).</li>
+<li><strong><code dir="auto">read</code> without <code dir="auto">--to</code> can skip entries.</strong> It moves the cursor to the latest entry,
+including entries that arrived after you listed.</li>
+<li><strong>There is no per-entry acknowledgement</strong> on a work channel, and no way to leave one entry
+unread while reading the next. On an address channel, the owner’s <code dir="auto">cynapse.handled</code> tag
+records per message that it was dealt with.</li>
+<li><strong>There are no competing consumers.</strong> Every reader sees every entry; cynapse doesn’t hand
+an entry to exactly one of several workers.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="change-notification">Change notification</h2><a class="sl-anchor-link" href="#change-notification"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Change notification”</span></a></div>
+<ul>
+<li><strong><code dir="auto">changes(since)</code> returns every channel that received an entry since the token,</strong> and a
+new token. Every append moves it, <code dir="auto">cynapse.*</code> entries included. Moving a cursor doesn’t.</li>
+<li><strong>No change is lost between polls.</strong> A channel that moves while <code dir="auto">changes</code> runs shows up
+in the next poll.</li>
+<li><strong>The token is opaque and belongs to one store.</strong> A token from another store fails with
+<code dir="auto">foreign_token</code>, and a malformed one with <code dir="auto">invalid_token</code>. Don’t compare or sort tokens.</li>
+<li><strong>The first call, without a token, returns every channel.</strong></li>
+<li><strong>Nothing wakes a reader.</strong> <code dir="auto">entry wait</code> polls every 500 ms in the caller’s own process.
+A runtime decides whom to wake from what <code dir="auto">changes</code> returns.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="deletion">Deletion</h2><a class="sl-anchor-link" href="#deletion"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Deletion”</span></a></div>
+<ul>
+<li><strong>A delete erases an entry’s body, data, refs and tags in the database,</strong> and leaves a
+tombstone that keeps its <code dir="auto">id</code>, <code dir="auto">seq</code>, author, type and thread. Reads hide tombstones
+unless asked.</li>
+<li><strong>A delete overwrites the erased bytes in the database file.</strong> Every connection sets
+<code dir="auto">secure_delete</code>, so SQLite zeroes the space it frees instead of leaving the old content
+in free pages.</li>
+<li><strong>A delete then clears the write-ahead log, as a best effort.</strong> After <code dir="auto">deleteEntry</code> or
+<code dir="auto">deleteChannel</code> commits, cynapse checkpoints the log and truncates it. The checkpoint
+can’t finish while another connection is reading an older snapshot, and cynapse doesn’t
+wait for that reader: the delete still succeeds, and the old content stays in the log
+until a later checkpoint completes, or the last connection closes.</li>
+<li><strong>Copies outside the file are out of reach.</strong> A backup, a copy of the file, or a
+database written before this release can still hold the content. Running <code dir="auto">VACUUM</code> with
+no cynapse process open rewrites the file without free pages.</li>
+<li><strong><code dir="auto">cynapse.*</code> entries can’t be deleted.</strong> Content written into them stays, such as a
+state record’s <code dir="auto">value</code>, a channel’s title and purpose, or a view’s filter. Don’t put
+secrets there.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="identity">Identity</h2><a class="sl-anchor-link" href="#identity"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Identity”</span></a></div>
+<p>cynapse records the participant that each call names, with <code dir="auto">--as</code>,
+<code dir="auto">$CYNAPSE_PARTICIPANT</code> or an <code dir="auto">author</code> field, and doesn’t verify it. A name it hasn’t seen
+becomes a new participant. A participant’s <code dir="auto">kind</code> and <code dir="auto">status</code> are what the registering
+runtime said. The one rule that depends on the caller, that only an address channel’s owner
+may set <code dir="auto">cynapse.handled</code>, keeps one owner’s triage set consistent. It doesn’t prove who
+the caller is.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="failure-modes">Failure modes</h2><a class="sl-anchor-link" href="#failure-modes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Failure modes”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>What you see</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Another process holds the write lock for over 10 seconds</td>
+<td><code dir="auto">database is locked</code>, exit <code dir="auto">1</code>, code <code dir="auto">busy</code></td>
+<td>Retry.</td>
+</tr>
+<tr>
+<td>The database was written by a newer cynapse</td>
+<td><code dir="auto">schema_too_new</code>, exit <code dir="auto">1</code></td>
+<td>Upgrade cynapse.</td>
+</tr>
+<tr>
+<td>The process stops in the middle of a call</td>
+<td>The call’s transaction rolls back</td>
+<td>Retry; pass an <code dir="auto">id</code> to make an append safe to retry.</td>
+</tr>
+<tr>
+<td>The process stops between two calls of one CLI command</td>
+<td>The earlier calls stay</td>
+<td>Rerun the command, or finish it with single calls.</td>
+</tr>
+<tr>
+<td>The disk is full, or the file is damaged</td>
+<td>SQLite’s own message, exit <code dir="auto">1</code>, code <code dir="auto">storage</code>; <code dir="auto">help</code> names the file</td>
+<td>Free space, or run <code dir="auto">PRAGMA integrity_check</code> and restore a backup if it fails.</td>
+</tr>
+<tr>
+<td>A name matches no live participant, or several</td>
+<td><code dir="auto">unknown_address</code> (exit <code dir="auto">5</code>) or <code dir="auto">ambiguous_address</code> (exit <code dir="auto">4</code>)</td>
+<td>Fix the name, or pass an id.</td>
+</tr>
+<tr>
+<td><code dir="auto">entry wait</code> sees no reply in time</td>
+<td><code dir="auto">timeout</code>, exit <code dir="auto">3</code></td>
+<td>Wait again.</td>
+</tr>
+</tbody>
+</table>
+<p>Every CLI error prints a <code dir="auto">help:</code> line with a next step. Only an error cynapse can’t
+account for gets the generic help line that suggests reporting a bug.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-cynapse-doesnt-do">What cynapse doesn’t do</h2><a class="sl-anchor-link" href="#what-cynapse-doesnt-do"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What cynapse doesn’t do”</span></a></div>
+<ul>
+<li><strong>It doesn’t push, subscribe or wake anyone.</strong> Readers poll.</li>
+<li><strong>It doesn’t sync between machines.</strong> One store is one SQLite file. A hub that assigns
+<code dir="auto">seq</code> across machines is designed, not built.</li>
+<li><strong>It doesn’t verify identity,</strong> as above.</li>
+<li><strong>It doesn’t call other systems.</strong> It holds no credentials for GitHub, Asana or anything
+else; references to them are strings.</li>
+<li><strong>It doesn’t expire anything.</strong> There are no leases, time-to-live values or retention
+rules yet.</li>
+<li><strong>It doesn’t edit entries.</strong> A correction is a new entry (<a href="https://github.com/spikyuni/cynapse/issues/62">#62</a>
+proposes edits).</li>
+<li><strong>It doesn’t search text.</strong> Filters match type, tag, author and position, not the body.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="related">Related</h2><a class="sl-anchor-link" href="#related"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Related”</span></a></div>
+<ul>
+<li><a href="/cynapse/pr-preview/pr-121/concepts/storage/">Storage</a>: the file, the SQLite settings, backups.</li>
+<li><a href="/cynapse/pr-preview/pr-121/concepts/read-state/">Read state</a>: cursors and unread.</li>
+<li><a href="/cynapse/pr-preview/pr-121/public-contract/">Public contract</a>: what a release promises not to change.</li>
+</ul>
+</div><footer class="sl-flex astro-deu3ii6l"><div class="meta sl-flex astro-deu3ii6l"><a href="https://github.com/spikyuni/cynapse/edit/main/apps/web/src/content/docs/concepts/guarantees.md" class="sl-flex print:hidden astro-imi3svcj"><svg aria-hidden="true" class="astro-imi3svcj astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-2rhsqkkj" dir="ltr"><a href="/cynapse/pr-preview/pr-121/concepts/" rel="prev" class="astro-2rhsqkkj"><svg aria-hidden="true" class="astro-2rhsqkkj astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-2rhsqkkj">Previous<br class="astro-2rhsqkkj"><span class="link-title astro-2rhsqkkj">The model</span></span></a><a href="/cynapse/pr-preview/pr-121/concepts/channels/" rel="next" class="astro-2rhsqkkj"><svg aria-hidden="true" class="astro-2rhsqkkj astro-7hbz5kse" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-2rhsqkkj">Next<br class="astro-2rhsqkkj"><span class="link-title astro-2rhsqkkj">Channels</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
