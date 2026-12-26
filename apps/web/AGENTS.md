@@ -27,7 +27,7 @@ stays revertable.
 Work the list in order:
 
 1. **Inbound links.** `grep -rn "<old/path>" . --exclude-dir=node_modules --exclude-dir=dist
-   --exclude-dir=.git`. Catch `readme.md` and any absolute `https://cyberuni.github.io/...`
+   --exclude-dir=.git`. Catch `readme.md` and any absolute `https://spikyuni.github.io/cynapse/...`
    URL, not just site-relative ones. GitHub Pages has no server-side redirects, so add the
    old path to `redirects` in `astro.config.mjs`; Astro writes a forwarding page there.
    Without it, the old URL dies.

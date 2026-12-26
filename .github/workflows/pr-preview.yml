@@ -22,5 +22,3 @@ jobs:
       publish-dir: apps/web/dist
       build-command: pnpm --filter website build
       node-version: '24'
-      # The site option in the Astro config names this origin, not the owner's.
-      origin: https://cyberuni.github.io

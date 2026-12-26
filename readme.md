@@ -83,7 +83,7 @@ Copilot CLI.
 
 ## Documentation
 
-<https://cyberuni.github.io/cynapse>
+<https://spikyuni.github.io/cynapse/>
 
 ## Contributing
 
