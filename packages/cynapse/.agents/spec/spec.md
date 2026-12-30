@@ -24,8 +24,8 @@ who has read it. It has **channels** of **entries**, tracks a **read cursor** fo
 **state records** for what is true right now (a question is pending, a channel needs input).
 
 It is a local command and a Node library. [DNA](https://github.com/cyberuni/dna) is its memory: the
-`dna` program keeps the user's one store and starts by itself when it is needed. cynapse is an
-instance in that store, named `cynapse`, beside whatever else the user keeps there. Participants, channels and entries are all datums in it. It runs on Linux and macOS.
+`dna` program keeps the user's one store and starts by itself when it is needed. cynapse is a
+view in that store, named `cynapse`, beside whatever else the user keeps there. Participants, channels and entries are all datums in it. It runs on Linux and macOS.
 
 **Non-goals**
 
@@ -76,7 +76,7 @@ Rules that every capability shares (all built unless marked):
 2. **A message is an entry in the channel of what it is about.** Work traffic goes on the work
    channel; direct traffic goes on the addressee's address channel. There is no mailbox and no DM (ADR-0012, ADR-0013).
 3. **DNA mints every identity, and a key finds it.** A channel's key is `subject:<store>:<nativeId>`, built only by
-   `channelKey`, and is attached as a handle. A moved subject adds a key (ADR-0012). See [I20](./review.md#i20).
+   `channelKey`, and is attached as a DNA alias. A moved subject adds a key (ADR-0012). See [I20](./review.md#i20).
 4. **What must exist once is captured `unless` it is there**, in one step: a channel, a participant, a write sent again.
 5. **An entry is written in one capture** with its type, tags, data, waits, mentions and followers. An edit or a
    retraction replaces the words, `unless` something already did.
@@ -178,18 +178,17 @@ See [I6](./review.md#i6), [I8](./review.md#i8), [M8](./review.md#m8).
 | Decision | Why it is load-bearing |
 | --- | --- |
 | DNA mints every identity, and there is no `seq` | Every reference and cursor holds one (ADR-0015) |
-| A subject's or participant's key is a handle | It is how two callers meet in one channel (ADR-0012, ADR-0015) |
+| A subject's or participant's key is a DNA alias | It is how two callers meet in one channel (ADR-0012, ADR-0015) |
 | Followers are stored on each entry | An entry written without them is never shown to them (ADR-0015) |
 | Work traffic on work channels, direct on address channels | A conversation stays where it began (ADR-0013) |
 | Cursor belongs to the participant, not the session | Lets a role's mail outlive its readers (ADR-0013) |
 | cynapse holds no credentials and never calls a store | ADR-0011 |
 | cynapse never wakes anyone and never measures liveness | ADR-0013 |
-| An instance in the user's one DNA store, outside any repo | Taking messages out of a shared store is hard (ADR-0015) |
-| Every handle cynapse attaches starts with `cynapse:` | It is how cynapse's things are found, apart from other handles in the store (ADR-0015) |
+| A view in the user's one DNA store, outside any repo | Taking messages out of a shared store is hard (ADR-0015) |
+| Every DNA alias cynapse attaches starts with `cynapse:` | It is how cynapse's things are found, apart from other aliases in the store (ADR-0015) |
 | A retraction is one fixed value in place of the words | Every reader has to know it (ADR-0015) |
 
-Cheap to revisit: relation names, exact versus prefix matching in `resolveAddress`, whose
-voices count, `handled` as a tag, the poll interval, the write-back triggers.
+Cheap to revisit: relation names, exact versus prefix matching in `resolveAddress`, `handled` as a tag, the poll interval, the write-back triggers.
 
 ## Findings
 

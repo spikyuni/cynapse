@@ -48,9 +48,9 @@ agent, a person or a service) exists only once it is registered, and gets an add
 for direct messages. Child channels branch from an anchor entry in a parent. Types and tags
 are namespaced and defined by consumers (`sdd.mission`, `truss.arbitration`).
 
-The store is [DNA](https://github.com/cyberuni/dna): cynapse is an instance named `cynapse`
+The store is [DNA](https://github.com/cyberuni/dna): cynapse is a view named `cynapse`
 in your own DNA store (`$DNA_STORE`, else `~/.local/share/dna/store.dna`), or the file of
-`--db <path>`. It needs Node.js 22.13 or later and the `dna` program.
+`--db <path>`. It needs Node.js 22.13 or later and the `dna` program, 0.2.0 or later.
 
 ## CLI
 

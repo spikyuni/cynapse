@@ -37,7 +37,7 @@ around the core is designed and not yet built. Status as of December 2026.
 
 | Part | Status | Page |
 | --- | --- | --- |
-| The store on DNA | Built (ADR-0015), added after 0.1.0; waits for a DNA release | [Storage](/cynapse/concepts/storage/) |
+| The store on DNA | Built (ADR-0015), added after 0.1.0 | [Storage](/cynapse/concepts/storage/) |
 | The CLI with `--json`, stable error codes and exit codes | Built | [CLI](/cynapse/cli/) |
 | A next step (`help`) on every CLI error | Built, added after 0.1.0 | [CLI](/cynapse/cli/#errors) |
 | The library: `openStore` and the `Store` interface | Built; a public contract since 0.1.0 | [Library API](/cynapse/api/) |

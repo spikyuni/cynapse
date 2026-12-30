@@ -5,6 +5,9 @@
 Accepted by the owner, 2026-12-24. Proposed 2026-12-23. Answers
 [#115](https://github.com/spikyuni/cynapse/issues/115). Built on the branch `feat/on-dna`, not released.
 
+Brought up to DNA 0.2.0 on 2026-12-30: an instance became a view, a handle became an alias, and voices are
+gone, so cynapse asks about its own view instead of asking with every voice.
+
 Points marked *owner* are the owner's own rulings.
 
 ## Context
@@ -45,26 +48,26 @@ The `dna` program installs with curl and updates with `dna update`. npm carries 
 TypeScript client. When the program is missing, or too old for the client, cynapse fails with a
 stable error code and prints the command that fixes it. cynapse never installs it by itself.
 
-**cynapse supports Linux and macOS** (*owner*). DNA's first release was planned for Linux only, so
-cynapse's release on DNA waits for a macOS build of `dna` that has passed DNA's tests on macOS.
+**cynapse supports Linux and macOS** (*owner*). DNA 0.2.0 has a build for
+each.
 
 ### How cynapse's things are written
 
 | cynapse | On DNA |
 | --- | --- |
 | Participant, channel | A datum. Its name, kind, owner, status and lifecycle are facts about it |
-| Channel's subject, participant's registration key, readable handle | DNA handles attached to it |
-| Message (today's entry) | A datum, with its words in the field `text` |
+| Channel's subject, participant's registration key, readable handle | DNA aliases attached to it |
+| Message (today's entry) | A datum, with its words in the field `dna:text` |
 | Its place in a channel | A membership datum: member, set |
 | Type, author, channel | Connections of the message itself |
 | Tags, refs, data, mentions | Facts captured with the message |
 | Reply | The message connects `answers` to the other message, in any channel |
 | Child channel | The channel connects the message it branches from |
-| Read cursor | The fact `read to`, by the participant, about the channel |
-| Handled | The fact `dealt with` |
-| Pending answer | The fact `awaits`, with the person as its value |
+| Read cursor | The fact `dna:read_to`, by the participant, about the channel |
+| Handled | The fact `dna:dealt_with` |
+| Pending answer | The fact `dna:awaits`, with the person as its value |
 | Follower of a thread | A connection of each message, in the role `follower` |
-| State record, lease | A fact. A lease has an `ends at`, so it runs out without cleanup |
+| State record, lease | A fact. A lease has an `ends_at`, so it runs out without cleanup |
 
 The behavioral nodes in the spec settle the exact fields. Three rules hold for all of them:
 
@@ -96,17 +99,17 @@ thread, which marks messages read that they may not have seen.
 
 A channel's id is no longer UUIDv5 of its subject, and a participant's id is no longer UUIDv5 of
 its registration key. DNA mints both. The key strings stay as ADR-0012 and ADR-0013 define them,
-and each becomes a handle.
+and each becomes a DNA alias.
 
-DNA does not force a handle to be unique. So every capture that attaches a key names that key in
-`unless`, asked with every voice. Two runtimes that open one subject at once then get one channel,
+DNA does not force an alias to be unique. So every capture that attaches a key names that key in
+`unless`, asked in cynapse's view. Two runtimes that open one subject at once then get one channel,
 and the second is told which.
 
 The cost is that a caller can no longer work out an id without asking the store. `channelIdOf`
 goes away, and `getChannelBySubject` remains.
 
 A message's id is DNA's too. A caller that must be able to send again safely gives a key, which
-becomes a handle and is checked by `unless`. This is the protection of today, where a retry is
+becomes an alias and is checked by `unless`. This is the protection of today, where a retry is
 only recognized when the caller supplied the id.
 
 ### Order: the recording, with no `seq`
@@ -124,19 +127,13 @@ someone were each tried without numbers, and work.
 
 ### Whose words count: everyone's
 
-DNA answers a question by the *voices* that count. By default they are the ones an instance names,
-and a participant who is not named is not heard at all: neither their messages nor their
-retractions.
+**cynapse records in its view and asks about its view.** What is recorded in a view is in it, whoever
+recorded it. So every participant's messages and retractions count, and nobody has to be added to
+anything first. This matches the rule that who may delete is the application's concern, not
+cynapse's (*owner*). A correction counts in every view, whoever makes it.
 
-**cynapse asks with every voice.** The alternative is to make each participant a voice when they
-register. One missed step there loses messages with no error. Asking with every voice also matches the
-rule that who may delete is the application's concern, not cynapse's (*owner*).
-
-The setting is in one place in cynapse's library, so it is cheap to change when access control
-comes. Until then a participant is a claim, as ADR-0013 says: DNA trusts the author it is given.
-
-DNA's own dashboard counts only the named voices, so it does not show messages by other
-participants. cynapse's viewer is the one to use.
+The setting is in one place in cynapse's library. A participant is a claim, as ADR-0013 says: DNA
+trusts the author it is given.
 
 ### Taking back: retract by default, erase when asked
 
@@ -161,12 +158,11 @@ replace.** Without this, an edit that crosses a retraction puts words back: DNA 
 replacements of one fact, and reports both.
 
 **Erase** removes content for good, such as a pasted secret. It uses DNA's `erase` with the field
-`text`, and with the field that holds the message's data. Every version goes, also retracted and
+`dna:text`, and with the field that holds the message's data. Every version goes, also retracted and
 replaced ones. The identity, what the message connects to, and a record of the erasure stay.
 
-- DNA lets only the author, the store's runner, or those an instance allows erase. cynapse's
-  instance allows `cynapse`, and cynapse erases in that name, with the participant who asked as the
-  reason. The record then names them.
+- DNA lets anybody erase. cynapse erases in its own name, `cynapse:self`, with the participant who asked
+  as the reason. DNA keeps the record in a view of its own, and it names them.
 - The answer lists what is left and which copies of the store may still hold the content. cynapse
   passes both on. The same words quoted in another message are not found.
 
@@ -183,22 +179,23 @@ An import would date every message to the day of the import, with the real time 
 it, and every view would have to choose between the two. The one store looked at holds mostly
 participant registrations, and cyberlegion registers its live units again when it next syncs.
 
-### cynapse is an instance in the user's one store
+### cynapse is a view in the user's one store
 
-cynapse makes no store of its own. It sets up an instance named `cynapse` in the user's DNA store
+cynapse makes no store of its own. It makes a view named `cynapse` in the user's DNA store
 (*owner*), which it finds as `dna` does: `$DNA_STORE`, else `~/.local/share/dna/store.dna`. So a
 message can be connected to anything else the user keeps there. `$CYNAPSE_HOME` is no longer read, and
 a runtime that sets `$DNA_STORE` passes it on to its agents.
 
-An instance says how to read a store, and does not fence off a part of it. cynapse keeps to its own
-things itself:
+A question about the view leaves out what the user keeps elsewhere. The view does not stop a caller
+who names something by its id, and DNA looks aliases and names up as text. So cynapse keeps to its own things:
 
-- Each handle it attaches starts with `cynapse:`. Without that, a handle such as `type:note` of someone
+- Each alias it attaches starts with `cynapse:`. Without that, an alias such as `type:note` of someone
   else was taken for cynapse's own (tried).
-- What a question finds may be someone else's. A note that awaited a participant made `awaiting` fail
-  (tried), so what is not an entry is left out.
-- It erases only what it has found to be an entry of its own, because the right to erase reaches the whole
-  store (tried).
+- What a caller names by its id may be someone else's, so what is not an entry is refused as not found.
+- It erases only what it has found to be an entry of its own, because anybody can erase anything in the
+  store.
+- It acts as a person named `cynapse:self`. With the plain name, it acted as whatever the user already had
+  that is called "cynapse", such as a project (tried).
 - `dev seed` refuses the user's own store, so no example goes into it and `--reset` cannot delete it.
 
 What it costs: every change in the store wakes whoever waits for a message, who then looks and waits
@@ -217,13 +214,11 @@ On throwaway stores, on 2026-12-23, with DNA built from source that day.
 
 | Tried | Result |
 | --- | --- |
-| Retract an edited message by replacing its text | Hidden, also with every voice. Its place and reply stay |
+| Retract an edited message by replacing its text | Hidden. Its place and reply stay |
 | Undo it with one withdrawal | The edited text is back, not the first one |
 | Retract, then edit the version that was retracted | Both stand, and the words show |
 | The same two at once, each with `unless` | One is captured, and the other is refused |
 | Retract, withdraw `awaits`, undo, retract again | Works, each in one capture |
-| Retract by a participant who is not a voice | Ignored by the instance's voices, and counts with every voice |
-| Message by a participant who is not a voice | Missing by the instance's voices, and there with every voice |
 | 8 callers open one channel at once | One made it. The other 7 were told which |
 | 100 decisions by `post` and then a type, with a reader beside | 94 of 567 reads saw one without its type |
 | 200 messages at once, each in one capture without a place | Read in the order recorded, all with their type |
@@ -237,7 +232,7 @@ On throwaway stores, on 2026-12-23, with DNA built from source that day.
 | [0004](0004-stream-identity-handles-and-anchors.md) | Amended: no derived ids. Handles and branching stay |
 | [0006](0006-state-views-and-lifecycle.md) | Amended: a state is a fact, and its history needs no entry |
 | [0007](0007-stock-sqlite-outside-the-repository.md) | Superseded, except that raw conversation and the store stay outside repositories |
-| [0012](0012-channels-are-keyed-by-subject.md) | Amended: the key is a handle, not the source of the id |
+| [0012](0012-channels-are-keyed-by-subject.md) | Amended: the key is a DNA alias, not the source of the id |
 | [0013](0013-messaging-between-participants.md) | Amended: participant ids, the integration contract, and replies in any channel |
 | [0014](0014-deleting-entries-and-channels.md) | Superseded: retract by default, erase when asked |
 
@@ -252,24 +247,24 @@ before it is closed.
   waiting across channels itself, which DNA has.
 - **Retract by withdrawing every version of the text.** It hides the words, but cannot be told from
   a message that never had any, and undoing it takes one withdrawal for each version.
-- **Make each participant a voice.** Rejected: see above.
+- **Ask about the whole store**, with `all`. Rejected: it gives nothing more, because all that cynapse
+  records is in its view, and it brings back what the user keeps elsewhere.
 - **Keep `seq` as the content of the membership.** The writer would have to choose the number and
   retry when another writer took it. DNA's `post` numbers by itself, but takes no type.
 - **Import the old store.** Rejected: see above.
 
 ## Consequences
 
-- cynapse cannot be released on DNA until `dna` can be installed on Linux and macOS
-  ([dna#27](https://github.com/cyberuni/dna/issues/27)) and its client is on npm. Work can start
-  before, on a build from source.
+- cynapse needs `dna` 0.2.0 or later, and its client from npm. The client and the program go together, so a
+  breaking release of DNA needs a release of cynapse.
 - Every CLI call waits for a service, and the first one also starts it.
 - What was said, corrected and known at an earlier moment can be asked.
 - Finding what waits for a participant slows down as they are asked more: 330 ms after 10,000
   answered questions, by DNA's measurement.
 - The tests run against a real `dna` on a temporary store, so CI has to install it.
 
-**Expensive to undo:** one shared store, the `cynapse:` handles, ids minted by DNA, no `seq`, how a retraction is
-written, and followers on each message. They shape every message that is stored or referred to. **Cheap to change:** which voices count,
+**Expensive to undo:** one shared store, the `cynapse:` aliases, ids minted by DNA, no `seq`, how a retraction is
+written, and followers on each message. They shape every message that is stored or referred to. **Cheap to change:** the settings of a question,
 the names of fields, and when a caller has to give a key.
 
 **Not settled here:** several sessions that act as one participant, confidential channels, and
@@ -279,7 +274,7 @@ between machines.
 
 ## The owner's answers
 
-- **Q1.** "We should not create new store. we should create instances within the store" (2026-12-24).
+- **Q1.** "We should not create new store. we should create instances within the store" (2026-12-24). DNA calls an instance a view since 0.2.0.
 - **Q2.** `seq` and `handle#seq` go, and DNA's identity is the reference (2026-12-24).
 - **Q3.** Everyone's messages count, and a reader who wants fewer names the authors. Accepted with this
   record (2026-12-24).

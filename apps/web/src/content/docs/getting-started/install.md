@@ -11,7 +11,7 @@ with the next release. Until then, [run from source](#run-from-source).
 ## Requirements
 
 - **Node.js 22.13 or later,** on Linux or macOS.
-- **The `dna` program.** cynapse keeps its store in DNA and never installs it for you.
+- **The `dna` program, 0.2.0 or later.** cynapse keeps its store in DNA and never installs it for you.
   Install it with:
 
   ```bash

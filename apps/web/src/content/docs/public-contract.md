@@ -217,7 +217,7 @@ The `code` string under `--json`, and `CynapseError.code` in the library.
 
 The CLI and `openStore()` use the user's DNA store, found as `dna` finds it: `$DNA_STORE`,
 else `dna/store.dna` in `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is the
-instance named `cynapse` in it. `$CYNAPSE_HOME` is no longer read.
+view named `cynapse` in it. `$CYNAPSE_HOME` is no longer read.
 
 **A runtime that sets `$DNA_STORE` must pass it on to the agents it launches.** If it does not,
 the agents write to a different store from the runtime's, and neither sees the other's
@@ -237,7 +237,7 @@ From the first release, each of these is a breaking change:
 - Changing who may add or remove a reserved tag, or what deleting an entry or a channel erases.
 - Changing an exit code's value or meaning, or moving an existing failure to a different
   exit code or `code` string.
-- Changing how the store path is resolved, or the name of the instance.
+- Changing how the store path is resolved, or the name of the view.
 - Releasing a version that cannot open a store an earlier release wrote, from 0.2.0 on.
 
 These are not breaking:

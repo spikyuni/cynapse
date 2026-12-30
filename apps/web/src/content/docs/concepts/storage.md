@@ -4,7 +4,7 @@ description: "Where the store lives, what DNA does for it, the errors it can rai
 ---
 
 The store is kept in [DNA](https://github.com/cyberuni/dna), so cynapse needs the `dna`
-program on the `PATH`, or named in `$DNA_PROGRAM`. There is nothing else to set up: the
+program, 0.2.0 or later, on the `PATH`, or named in `$DNA_PROGRAM`. There is nothing else to set up: the
 first command creates the store, and DNA starts and stops its own service for it
 ([ADR-0015](https://github.com/spikyuni/cynapse/blob/main/docs/adr/0015-rebuild-on-dna.md)).
 What this gives you, and where it stops, is on
@@ -23,9 +23,10 @@ directory is created when the store is opened.
 has to pass the same value on to the agents it launches, or they write to different stores.
 
 It is the store you use for everything in DNA. cynapse is one
-[instance](https://cyberuni.github.io/dna/concepts/instances/) in it, named `cynapse`, so
-its messages can be connected to your other datums. cynapse reads, changes and erases only what is
-its own. It lives outside any repository on purpose. Agents reach it through the CLI's narrow reads (`--unread`, `--meta-only`,
+[view](https://cyberuni.github.io/dna/concepts/views/) in it, named `cynapse`. What cynapse
+records is in that view, whoever wrote it, and cynapse asks only about what is in it. Its
+messages can still be connected to your other datums, and `--view cynapse` shows them in DNA's own
+commands. It lives outside any repository on purpose. Agents reach it through the CLI's narrow reads (`--unread`, `--meta-only`,
 `--from-summary`, `--view`), never by searching files. Only distilled results, such as an
 ADR or a channel's summary, belong in a repository.
 

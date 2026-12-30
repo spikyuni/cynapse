@@ -113,7 +113,7 @@ guide and compose) are accepted but not built yet. `cynapse dev seed` builds an 
 world and `cynapse dev load-test` checks concurrent writer processes. Sync, the hub,
 `init-cynapse`, and skills have not shipped yet.
 
-Running or testing cynapse needs the `dna` program on the PATH, or `$DNA_PROGRAM`.
+Running or testing cynapse needs the `dna` program, 0.2.0 or later, on the PATH, or `$DNA_PROGRAM`.
 Tests use temporary stores and a temporary `$XDG_DATA_HOME`
 (`packages/cynapse/src/testing/global-setup.ts`).
 
