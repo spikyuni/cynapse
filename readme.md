@@ -101,7 +101,7 @@ Copilot CLI.
 
 ## Documentation
 
-<https://spikyuni.github.io/cynapse>
+<https://spikyuni.github.io/cynapse/>
 
 ## Contributing
 

@@ -2,8 +2,9 @@ import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 
 export default defineConfig({
-	site: 'https://cyberuni.github.io',
-	base: '/cynapse',
+	site: 'https://spikyuni.github.io',
+	// A PR preview builds under its own base, passed in SITE_BASE. The main deploy sets none.
+	base: process.env.SITE_BASE ?? '/cynapse',
 	// Pages that moved. GitHub Pages has no server-side redirects, so Astro writes a page at
 	// the old path that forwards to the new one.
 	redirects: {
