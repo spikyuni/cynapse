@@ -4,7 +4,7 @@
 ---
 
 **Breaking.** cynapse keeps its store in [DNA](https://github.com/cyberuni/dna) instead of SQLite
-(ADR-0015). It needs the `dna` program. cynapse is an instance in your own DNA store, which
+(ADR-0015). It needs the `dna` program, 0.2.0 or later. cynapse is a view in your own DNA store, which
 `$DNA_STORE` names, else `~/.local/share/dna/store.dna`. `$CYNAPSE_HOME` is no longer read, and an
 old `cynapse.db` is neither read nor changed.
 

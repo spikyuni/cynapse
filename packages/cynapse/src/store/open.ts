@@ -6,7 +6,7 @@ import type { Store } from './types.js'
 
 /**
  * The user's DNA store, found as `dna` finds it: `$DNA_STORE`, else `dna/store.dna` in
- * `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is one instance in it.
+ * `$XDG_DATA_HOME`, which defaults to `~/.local/share`. cynapse is one view in it.
  */
 export function resolveStorePath(env: NodeJS.ProcessEnv = process.env): string {
 	return env.DNA_STORE || join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'dna', 'store.dna')

@@ -22,7 +22,7 @@ const NATIVE_ID = /^\S+$/
 /**
  * The key a subject's channel is found by: `subject:<store>:<nativeId>`.
  *
- * The format is fixed. It is attached to the channel as a DNA handle, so spelling it
+ * The format is fixed. It is attached to the channel as a DNA alias, so spelling it
  * differently would split a subject into two channels. Callers pass
  * the store and native ID and never spell the key themselves. The store name has no colon,
  * so the first colon after `subject:` ends it and the native ID may contain colons.

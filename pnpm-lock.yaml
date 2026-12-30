@@ -213,8 +213,8 @@ importers:
   packages/cynapse:
     dependencies:
       '@cyberuni/dna':
-        specifier: github:cyberuni/dna#6776a5a573364266f8d53a30afde99b4680373aa&path:/packages/dna
-        version: https://codeload.github.com/cyberuni/dna/tar.gz/6776a5a573364266f8d53a30afde99b4680373aa#path:/packages/dna
+        specifier: ^0.2.0
+        version: 0.2.0
       commander:
         specifier: ^15.0.0
         version: 15.0.0
@@ -696,9 +696,8 @@ packages:
     resolution: {integrity: sha512-Vh5uy9Y1JBMId6J1f68TMXnZrTCvNdo9Fu2k0d1YnJngR+sM5kWTKl441c/3TFs+cG0NWOjRWgQ/iaWhbYx+7A==}
     engines: {node: '>=14'}
 
-  '@cyberuni/dna@https://codeload.github.com/cyberuni/dna/tar.gz/6776a5a573364266f8d53a30afde99b4680373aa#path:/packages/dna':
-    resolution: {gitHosted: true, integrity: sha512-R9sAoHTyy7KgXx4KqkBEyobCDV+llhIXFkBXCxbGcj7TiHErool9HYUE4aiT1u5Ngp+aVMlN+3cVTZ4/SFKiDA==, path: /packages/dna, tarball: https://codeload.github.com/cyberuni/dna/tar.gz/6776a5a573364266f8d53a30afde99b4680373aa}
-    version: 0.1.0
+  '@cyberuni/dna@0.2.0':
+    resolution: {integrity: sha512-AQjh1G56yQDChh/5+eBc0Va8f/Sg8uRhOHJ61EgakyriRcTteXwJS6cGBEngo4kqWijU4eZpgJytzltr6ju9AA==}
     engines: {node: '>=22'}
 
   '@emnapi/core@1.11.1':
@@ -3958,7 +3957,7 @@ snapshots:
 
   '@ctrl/tinycolor@4.2.1': {}
 
-  '@cyberuni/dna@https://codeload.github.com/cyberuni/dna/tar.gz/6776a5a573364266f8d53a30afde99b4680373aa#path:/packages/dna': {}
+  '@cyberuni/dna@0.2.0': {}
 
   '@emnapi/core@1.11.1':
     dependencies:

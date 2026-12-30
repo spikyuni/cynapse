@@ -1,4 +1,4 @@
-/** cynapse is one instance in the user's DNA store, beside whatever else is kept there. */
+/** cynapse is one view in the user's DNA store, beside whatever else is kept there. */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { type Dna, dna } from '@cyberuni/dna'
@@ -26,6 +26,7 @@ describe('in a store that holds other things', () => {
 	async function note(content: string, ...handles: string[]): Promise<string> {
 		const { keys } = await notes.ask({
 			do: 'capture',
+			view: 'notebook',
 			by: ada,
 			datums: [
 				{ key: 'note', content },
@@ -42,7 +43,7 @@ describe('in a store that holds other things', () => {
 		dir = tempDir('cynapse-shared-')
 		const path = join(dir, 'store.dna')
 		notes = dna({ store: path, ...(process.env.DNA_PROGRAM ? { program: process.env.DNA_PROGRAM } : {}) })
-		ada = (await notes.ask({ do: 'set-up', name: 'notebook', by: 'Ada', voices: ['Ada'] })).by
+		ada = (await notes.ask({ do: 'new-view', name: 'notebook', by: 'Ada', include: ['Ada'] })).by
 		store = openStore({ path })
 	})
 
@@ -51,11 +52,25 @@ describe('in a store that holds other things', () => {
 		removeTemp(dir)
 	})
 
-	it('is an instance of its own, and leaves the others as they are', async () => {
+	it('is a view of its own, and leaves the others as they are', async () => {
 		await enroll(store, 'alice')
-		const { instances } = await notes.ask({ do: 'instances' })
-		expect(instances.map((one) => one.name).sort()).toEqual(['cynapse', 'notebook'])
-		expect(instances.find((one) => one.name === 'notebook')?.voices).toEqual([ada])
+		const { views } = await notes.ask({ do: 'views' })
+		expect(views.map((one) => one.name).sort()).toEqual(['cynapse', 'notebook'])
+		expect(views.find((one) => one.name === 'notebook')?.includes).toEqual([ada])
+	})
+
+	it('does not act as something else that is called cynapse', async () => {
+		const { keys } = await notes.ask({
+			do: 'capture',
+			view: 'notebook',
+			by: ada,
+			datums: [{ key: 'project' }, { content: 'cynapse', connects: { subject: '#project', field: 'dna:name' } }],
+		})
+		await enroll(store, 'alice')
+		const { views } = await notes.ask({ do: 'views' })
+		const own = views.find((one) => one.name === 'cynapse')?.id as string
+		const { recording } = await notes.ask({ do: 'view', view: own })
+		expect(recording?.by).not.toBe(keys.project)
 	})
 
 	it("does not take a handle of someone else's for its own", async () => {
@@ -75,8 +90,9 @@ describe('in a store that holds other things', () => {
 		const task = await note('water the plants')
 		await notes.ask({
 			do: 'capture',
+			view: 'notebook',
 			by: ada,
-			datums: [{ connects: { subject: task, field: 'awaits', value: alice } }],
+			datums: [{ connects: { subject: task, field: 'dna:awaits', value: alice } }],
 		})
 		await store.createChannel({ handle: 'auth', type: 't.work', title: 'Auth', author: bob })
 		const asked = await store.append('auth', { author: bob, type: 't.ask', body: 'ok?', awaits: [alice] })
@@ -90,8 +106,9 @@ describe('in a store that holds other things', () => {
 		const id = await note('a thought')
 		await notes.ask({
 			do: 'capture',
+			view: 'notebook',
 			by: ada,
-			datums: [{ content: 'a better thought', connects: { subject: id, field: 'text' } }],
+			datums: [{ content: 'a better thought', connects: { subject: id, field: 'dna:text' } }],
 		})
 		expect((await store.changes(token)).channels).toEqual([])
 	})

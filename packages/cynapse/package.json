@@ -42,7 +42,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@cyberuni/dna": "github:cyberuni/dna#6776a5a573364266f8d53a30afde99b4680373aa&path:/packages/dna",
+		"@cyberuni/dna": "^0.2.0",
 		"commander": "^15.0.0"
 	},
 	"devDependencies": {
