@@ -5,21 +5,26 @@ import { waitingOf } from './triage.ts'
 export type MemberRow = {
 	participant: string
 	role: string
-	cursor: number
+	/** The id of the last entry read; absent when they have read nothing. */
+	cursor?: string
 	unread: number
 	kind?: string
 }
 
-export function members(store: Store, ref: string): MemberRow[] {
-	const channel = store.getChannel(ref)
+export async function members(store: Store, ref: string): Promise<MemberRow[]> {
+	const channel = await store.getChannel(ref)
 	if (!channel) return []
-	const entries = store.entries(channel.id)
-	const kinds = new Map(store.participants().map((p) => [p.id, p.kind]))
-	return channel.members.map((m) => ({
-		...m,
-		unread: entries.filter((e) => e.seq > m.cursor && e.author !== m.participant).length,
-		kind: kinds.get(m.participant),
-	}))
+	// Retracted entries too, so a cursor left on one still marks its place.
+	const entries = await store.entries(channel.id, { includeDeleted: true })
+	const kinds = new Map((await store.participants()).map((p) => [p.id, p.kind]))
+	return channel.members.map((m) => {
+		const read = entries.findIndex((e) => e.id === m.cursor)
+		return {
+			...m,
+			unread: entries.slice(read + 1).filter((e) => !e.deleted && e.author !== m.participant).length,
+			kind: kinds.get(m.participant),
+		}
+	})
 }
 
 export type Wait = {
@@ -27,21 +32,29 @@ export type Wait = {
 	waiter: string
 	on: string
 	channel: string
-	seq?: number
+	/** The id of the asking entry. */
+	entry?: string
 	kind: string
 }
 
-export function waits(store: Store, ref?: string): Wait[] {
-	const handles = new Map(store.listChannels().map((s) => [s.id, s.handle]))
-	return store.states({ channel: ref, status: 'open' }).flatMap((record): Wait[] => {
-		const channel = handles.get(record.channelId) ?? record.channelId
-		if (record.kind === 'pending-answers') {
-			return waitingOf(record.value).map((on) => ({ waiter: channel, on, channel, kind: record.kind }))
-		}
-		if (record.kind === 'needs-input' && record.subject) {
-			const asked = record.entryId ? store.entry(record.entryId) : undefined
-			return [{ waiter: asked?.author ?? channel, on: record.subject, channel, seq: asked?.seq, kind: record.kind }]
-		}
-		return []
-	})
+export async function waits(store: Store, ref?: string): Promise<Wait[]> {
+	const handles = new Map((await store.listChannels()).map((s) => [s.id, s.handle]))
+	const open = await store.states({ channel: ref, status: 'open' })
+	const found = await Promise.all(
+		open.map(async (record): Promise<Wait[]> => {
+			const channel = handles.get(record.channelId)
+			// A record on a deleted channel waits on nobody.
+			if (!channel) return []
+			if (record.type === 'pending-answers') {
+				return waitingOf(record.value).map((on) => ({ waiter: channel, on, channel, kind: record.type }))
+			}
+			if (record.type === 'needs-input' && record.participant) {
+				const asked = record.entryId ? await store.entry(record.entryId) : undefined
+				const waiter = asked?.author ?? channel
+				return [{ waiter, on: record.participant, channel, entry: asked?.id, kind: record.type }]
+			}
+			return []
+		}),
+	)
+	return found.flat()
 }

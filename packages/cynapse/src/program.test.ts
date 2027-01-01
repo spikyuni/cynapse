@@ -98,7 +98,7 @@ describe(createProgram.name, () => {
 	it("lists the command's valid flags beside an unknown one", async () => {
 		const error = (await parse('channel', 'list', '--nope').catch((e: unknown) => e)) as CynapseError
 		expect(error.message).toContain("unknown option '--nope'")
-		expect(error.details?.options).toEqual(expect.arrayContaining(['--kind <kind>', '--state <state>', '--json']))
+		expect(error.details?.options).toEqual(expect.arrayContaining(['--kind <kind>', '--lifecycle <state>', '--json']))
 		expect(error.help).toContain('`cynapse channel list` accepts')
 		expect(error.help).toContain('--kind <kind>')
 	})

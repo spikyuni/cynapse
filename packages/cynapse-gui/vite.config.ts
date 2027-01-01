@@ -1,15 +1,12 @@
+/// <reference types="vitest/config" />
 import { getRequestListener } from '@hono/node-server'
 import react from '@vitejs/plugin-react'
-import { silenceSqliteWarning } from 'cynapse/sqlite-warning'
 import { defineConfig, type Plugin } from 'vite'
-
-// The API is imported after the filter is in place, because loading it loads node:sqlite.
-silenceSqliteWarning()
-const { createApi } = await import('./src/server/api.ts')
-const { openGuiStore } = await import('./src/server/store.ts')
+import { createApi } from './src/server/api.ts'
+import { openGuiStore } from './src/server/store.ts'
 
 // Mounts the API inside Vite's dev server, so `pnpm gui dev` is one process. The
-// store opens on the first API request, so a missing database is reported there
+// store opens on the first API request, so a missing store is reported there
 // rather than stopping Vite (or Vitest, which also runs this hook).
 function guiApi(): Plugin {
 	return {
@@ -41,4 +38,10 @@ export default defineConfig({
 	server: { host: '127.0.0.1', port: 5173, strictPort: true },
 	// tsdown writes the server to `dist/` first; the UI goes beside it, where `start()` finds it.
 	build: { outDir: 'dist/web', emptyOutDir: true },
+	test: {
+		globalSetup: ['src/testing/global-setup.ts'],
+		// The real-store tests reach a DNA service through a process for every call.
+		testTimeout: 60_000,
+		hookTimeout: 180_000,
+	},
 })

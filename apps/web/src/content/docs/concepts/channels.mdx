@@ -1,12 +1,11 @@
 ---
 title: Channels
-description: "The one primitive: an ordered, append-only sequence of entries with a stable identity, renameable handles and anchors."
+description: "The one primitive: an ordered log of entries with a stable identity, renameable handles and anchors."
 ---
 
 import ChannelDiagram from '../../../components/ChannelDiagram.astro'
 
-A **channel** is an ordered, append-only sequence of immutable
-[entries](/cynapse/concepts/entries/), with exactly one order owner at a time. Ledgers,
+A **channel** is a log of [entries](/cynapse/concepts/entries/), read in the order they were recorded. Ledgers,
 arbitrations, coordination, change feeds and conversations are all channels. cynapse has
 no second structure for mail, threads or DMs.
 
@@ -18,48 +17,47 @@ Many participants write to a channel and read from it. Earlier design records ca
 
 ## Identity
 
-A channel's `id` is a UUID that never changes. It is written into every entry, so changing
-it would rewrite history. How it is chosen depends on how the channel is created:
+A channel's `id` is minted by DNA and never changes. What makes creation repeatable is a **key**, kept as
+a second name of the channel:
 
-| Created with | `id` | Creating it again |
-| --- | --- | --- |
-| `--store <store> --native-id <id>` (a subject) | `UUIDv5("subject:<store>:<id>")` | Returns the existing channel, whatever handle, type or title is given |
-| `--anchor <entry>` | `UUIDv5(anchor entry id)` | Returns the existing channel when the input matches |
-| `--key <key>` | `UUIDv5(key)` | Returns the existing channel when the input matches |
-| None of these | a fresh UUIDv7 | Fails, because the handle is taken |
+| Created with | Creating it again |
+| --- | --- |
+| `--store <store> --native-id <id>` (a subject) | Returns the existing channel, whatever handle, type or title is given |
+| `--anchor <entry>` | Returns the existing channel when the input matches |
+| `--key <key>` | Returns the existing channel when the input matches |
+| None of these | Fails, because the handle is taken |
 
-A derived `id` is what makes two agents opening "the same" channel at once end up in one
-channel, not two. For an anchor or a key, creating it again with a different handle, type,
-title or traits fails with `id_conflict`. A subject's channel is shared by every consumer
-that works on the subject, so only a different kind or owner conflicts. See
-[Subjects and channel kinds](/cynapse/concepts/subjects/).
+A key is what makes two agents opening "the same" channel at once end up in one channel, not two. For an
+anchor or a key, creating it again with a different handle, type, title or traits fails with
+`id_conflict`. A subject's channel is shared by every consumer that works on the subject, so only a
+different kind or owner conflicts. See [Subjects and channel kinds](/cynapse/concepts/subjects/).
 
 ## Handles and aliases
 
-A **handle** is the readable name: `review-12`, `m-seq-order`. Handles are unique.
+A **handle** is the readable name: `review-12`, `m-channel-ids`. Handles are unique.
 Renaming a channel keeps the old handle as an **alias**, so references written with it,
-such as `review-12#6`, keep resolving.
+such as `review-12`, keep resolving.
 
-Anywhere a command or `Store` method takes a channel, it accepts the UUID, the current
+Anywhere a command or `Store` method takes a channel, it accepts the id, the current
 handle, or any old handle.
 
 ```bash
 cynapse --as alice channel rename review-12 cynapse-12-review
-cynapse entry show review-12#5        # still resolves
+cynapse channel show review-12        # still resolves
 ```
 
 A handle is letters, digits and `. _ / : -`, starting with a letter or digit. It can't
-contain `#`, which separates a handle from a `seq`, and it can't look like a UUID.
+look like an id.
 
 ## Child channels and anchors
 
 A conversation can branch. An arbitration started from a mission entry is a **child
-channel** whose `parent` is an **anchor** entry in the parent channel. The anchor records
+channel** whose `anchor` is an entry in the parent channel. The anchor records
 *when* the branch happened. The outcome goes back to the parent as a new entry that refers
 to the anchor.
 
 ```bash
-cynapse --as alice channel create review-12-arb --anchor review-12#5 \
+cynapse --as alice channel create review-12-arb --anchor <entry> \
   --type demo.arbitration --title "Arbitrate the cursor rule"
 cynapse channel tree
 ```
@@ -76,29 +74,21 @@ that can receive them, such as a participant or a repository, and has one owner.
 is a work channel unless it is created as an address. See
 [Subjects and channel kinds](/cynapse/concepts/subjects/).
 
-## Metadata is written as entries
+## Changes to the channel itself
 
-Every change to a channel's metadata is also appended to the channel as a `cynapse.*`
-entry, in the same transaction: `cynapse.channel.created`, `cynapse.member.joined`,
-`cynapse.context.added`, a pin, a rename, a lifecycle change, a view, a delete. The channel
-is the whole record of itself, and anyone replaying it sees how it came to be. The
-[public contract](/cynapse/public-contract/#entry-types) lists every `cynapse.*` type.
-
-These entries count as unread like any other, so readers usually filter them out with
-`--exclude-type 'cynapse.*'`.
-
-Read cursors are the one exception. A read is not written as an entry, because logging
-every read would bloat the channel ([Read state](/cynapse/concepts/read-state/)).
+Adding a member or a ref, pinning, renaming, changing the lifecycle or saving a view writes no entry. The
+channel holds the current value, and DNA records who changed it and when. `changes` names a channel
+whose metadata changed, as it does for a new entry.
 
 ## The briefing
 
 `cynapse channel show` (`Store.brief`) is the one call an agent makes before working on a
 channel. It returns:
 
-- the channel: handle, aliases, type, title, purpose, parent anchor, traits, lifecycle
+- the channel: handle, aliases, type, title, purpose, anchor, traits, lifecycle
   state, stats;
 - members, each with their role and cursor;
-- context: reference shorthands such as `gh:spikyuni/cynapse#12`, rendered as links;
+- refs: reference shorthands such as `gh:spikyuni/cynapse#12`, rendered as links;
 - open [state records](/cynapse/concepts/state-and-lifecycle/): pending answers,
   needs-input;
 - pinned entries;

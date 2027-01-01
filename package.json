@@ -15,6 +15,7 @@
 		"test": "turbo run test",
 		"typecheck": "turbo run typecheck",
 		"verify": "pnpm check && turbo run build typecheck test && pnpm knip",
+		"verify:ci": "sh scripts/verify-ci.sh",
 		"version": "changeset version && node scripts/sync-plugin-version.mjs",
 		"web": "turbo run --filter=website"
 	},

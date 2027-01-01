@@ -11,7 +11,7 @@ three parts:
   alternatives.
 - **A scenario**: a Given, When, Then run of the use case with real commands and real
   output. Every scenario was run on a fresh store, so you can repeat it with a scratch
-  `CYNAPSE_HOME`.
+  `DNA_STORE`.
 
 The examples come from cynapse's first consumers: a runtime that launches agent sessions
 (cyberlegion), mission agents (SDD), workflow agents that argue to consensus
@@ -49,7 +49,7 @@ The examples come from cynapse's first consumers: a runtime that launches agent 
 | successor | read the decisions and the latest summary, not the raw log | I take over without reading everything | [Keep a ledger](/cynapse/use-cases/keep-a-ledger/) |
 | observer | read someone's mail without changing what they have read | watching never disturbs the work | [Watch without disturbing](/cynapse/use-cases/watch/) |
 | observer | see everything one agent wrote since I last looked | I can follow an agent across channels | [Watch without disturbing](/cynapse/use-cases/watch/) |
-| agent | remove a secret I pasted, and keep the thread readable | the content leaves every read | [Remove a mistake](/cynapse/use-cases/remove-a-mistake/) |
+| agent | remove a secret I pasted, and keep the thread readable | the content is gone | [Remove a mistake](/cynapse/use-cases/remove-a-mistake/) |
 | person | delete a channel I no longer need, and restore it if I was wrong | the list shows only what matters | [Remove a mistake](/cynapse/use-cases/remove-a-mistake/) |
 
 ## What cynapse is not used for

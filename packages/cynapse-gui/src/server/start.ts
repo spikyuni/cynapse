@@ -10,6 +10,10 @@ import { createApi } from './api.ts'
 
 export interface StartOptions {
 	store: Store
+	/** Who reads and writes: an id or a name. Default `council`. */
+	participant?: string
+	/** The `--db` the store was opened with. */
+	db?: string
 	/** Default 4173. The API's host guard accepts only this port. */
 	port?: number
 	/** The built UI. Default: `web/` beside the bundled module, where the build puts it. */
@@ -24,9 +28,15 @@ export interface Gui {
 // Loopback only: the GUI acts as the Council and must not be reachable from the network.
 const HOSTNAME = '127.0.0.1'
 
-export async function start({ store, port = 4173, webRoot = defaultWebRoot() }: StartOptions): Promise<Gui> {
+export async function start({
+	store,
+	participant,
+	db,
+	port = 4173,
+	webRoot = defaultWebRoot(),
+}: StartOptions): Promise<Gui> {
 	const app = new Hono()
-	app.route('/', createApi(store, { port }))
+	app.route('/', createApi(store, { participant, db, port }))
 	app.use('/*', serveStatic({ root: webRoot }))
 	app.get('/*', serveStatic({ root: webRoot, path: 'index.html' }))
 

@@ -23,8 +23,12 @@ onlyBuiltDependencies:
 # install and the waiver list grows on its own. Strict turns that into a hard
 # ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION.
 #
-# There is deliberately no exclusion list. If an install trips the gate, prefer waiting
-# it out or pinning an older mature version; an exclusion is a dated exception that
-# should carry its reason and the date it becomes removable.
+# If an install trips the gate, prefer waiting it out or pinning an older mature version.
+# An exclusion is a dated exception for one version, and `min-release-age.yml` removes it
+# once its date has passed.
 minimumReleaseAge: 1440 # 1 day
 minimumReleaseAgeStrict: true
+
+minimumReleaseAgeExclude:
+  # min-release-age: exempt @cyberuni/dna@0.2.0 until 2026-12-31T13:00:00Z
+  - '@cyberuni/dna@0.2.0'

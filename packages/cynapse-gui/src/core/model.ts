@@ -10,14 +10,20 @@ export type {
 	Entry,
 	EntryMatch,
 	EntryQuery,
-	NewParticipant,
+	ListChannelsQuery,
+	Member,
 	Participant,
 	SearchQuery,
 	SetStateInput,
 	StateQuery,
 	StateRecord,
+	UnreadCount,
 	View,
+	ViewFilter,
 } from 'cynapse'
+
+/** An entry to link to: its channel's handle and its id. */
+export type EntryPoint = { handle: string; entry: string }
 
 export type Store = Pick<
 	CynapseStore,
@@ -29,6 +35,7 @@ export type Store = Pick<
 	| 'search'
 	| 'states'
 	| 'unread'
+	| 'awaiting'
 	| 'views'
 	| 'participants'
 	| 'append'
@@ -37,5 +44,5 @@ export type Store = Pick<
 	| 'setState'
 >
 
-/** The participant id the Council reads and writes as. */
+/** The name of the participant the Council reads and writes as. */
 export const COUNCIL = 'council'

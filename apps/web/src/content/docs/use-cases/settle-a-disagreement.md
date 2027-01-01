@@ -47,33 +47,45 @@ splits, the Council rules, once.
 - **6a. The ruling is submitted twice,** by a retry or by two arbiters at once. The second
   call finds the first ruling and writes nothing. This needs the library: the CLI has no
   conditional append.
-- **2a. The child channel is created twice.** Its id is derived from the anchor entry, so
+- **2a. The child channel is created twice.** It is found by the anchor entry, so
   the second create returns the same channel.
 
 ## Scenario: a split vote, ruled once
 
-**Given** the mission channel, and the disagreement raised in it:
+**Given** the parties are registered, the clerk as a `service` and the Council as a
+`human` ([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in conductor wf-docs wf-release; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+cynapse --as demo participant register demo:truss-ledger --kind service --name truss-ledger
+cynapse --as demo participant register demo:council --kind human --name council
+```
+
+**And** a mission channel, with the disagreement raised in it:
 
 ```console
 $ cynapse --as conductor channel create truss-pagination --type truss.mission \
     --title "Fix pagination rounding" --member conductor:conductor \
     --member wf-docs:workflow --member wf-release:workflow --member council:arbiter
-created truss-pagination  truss.mission  active  5 entries  Fix pagination rounding
+created truss-pagination  truss.mission  active  0 entries  Fix pagination rounding
 
 $ cynapse --as wf-docs entry append truss-pagination --type truss.arbitration-needed \
     --body "Docs and release disagree: patch or minor?"
-appended truss-pagination#6  01a11494-21c5-7007-be6c-cb7950ab2324
+appended f0g30vth/115 to truss-pagination
 ```
 
 **When** the clerk branches an arbitration from that entry and tracks the answers:
 
 ```console
-$ cynapse --as truss-ledger channel create truss-pagination-arb --anchor truss-pagination#6 \
+$ cynapse --as truss-ledger channel create truss-pagination-arb --anchor f0g30vth/115 \
     --type truss.arbitration --title "Patch or minor" \
     --member wf-docs:elector --member wf-release:elector --member truss-ledger:clerk
-created truss-pagination-arb  truss.arbitration  active  4 entries  (child)  Patch or minor
+created truss-pagination-arb  truss.arbitration  active  0 entries  (child)  Patch or minor
 
-$ cynapse --as truss-ledger state set truss-pagination-arb answers --kind pending-answers \
+$ cynapse --as truss-ledger state set truss-pagination-arb answers --type pending-answers \
     --status open --value '{"waiting":["wf-docs","wf-release"]}'
 truss-pagination-arb  answers  pending-answers  open  {"waiting":["wf-docs","wf-release"]}
 ```
@@ -83,64 +95,67 @@ truss-pagination-arb  answers  pending-answers  open  {"waiting":["wf-docs","wf-
 ```console
 $ cynapse --as wf-docs entry append truss-pagination-arb --type truss.answer.agree \
     --body "Minor: the indicator is a visible change."
-appended truss-pagination-arb#6  01a11494-25c6-7037-8d10-54099321fbd4
+appended f0g30vth/146 to truss-pagination-arb
 
-$ cynapse --as truss-ledger state set truss-pagination-arb answers --kind pending-answers \
+$ cynapse --as truss-ledger state set truss-pagination-arb answers --type pending-answers \
     --status open --value '{"waiting":["wf-release"]}'
 truss-pagination-arb  answers  pending-answers  open  {"waiting":["wf-release"]}
 
 $ cynapse --as wf-release entry append truss-pagination-arb --type truss.answer.disagree \
     --body "Patch: no API changed."
-appended truss-pagination-arb#8  01a11494-2862-708f-9d52-9b731260a1db
+appended f0g30vth/156 to truss-pagination-arb
 
-$ cynapse --as truss-ledger state set truss-pagination-arb answers --kind pending-answers \
+$ cynapse --as truss-ledger state set truss-pagination-arb answers --type pending-answers \
     --status resolved --value '{"waiting":[],"split":true}'
 truss-pagination-arb  answers  pending-answers  resolved  {"waiting":[],"split":true}
 
-$ cynapse --as truss-ledger state set truss-pagination escalation --kind needs-input \
-    --status open --subject council --entry truss-pagination#6
+$ cynapse --as truss-ledger state set truss-pagination escalation --type needs-input \
+    --status open --participant council --entry f0g30vth/115
 truss-pagination  escalation  needs-input  open → council
 ```
 
-**When** the Council's ruling is submitted twice, through the library:
+**When** the Council's ruling is submitted twice, through the library, saved as
+`ruling.mjs` in a directory with `cynapse` installed:
 
 ```js
 import { openStore } from 'cynapse'
 
 const store = openStore({ path: process.argv[2] })
+// The library takes ids, so look the Council's up by name.
+const { participant: council } = await store.resolveAddress('council')
 
 const rule = (body) =>
   store.appendUnless(
     'truss-pagination-arb',
-    { author: 'council', type: 'truss.ruling', body },
+    { author: council.id, type: 'truss.ruling', body },
     { types: ['truss.ruling'] },
   )
 
-const first = rule('Minor: the indicator is visible to users.')
-const second = rule('Patch.')
-console.log(first.appended, `${first.entry.channel}#${first.entry.seq}`)
-console.log(second.appended, `${second.existing.channel}#${second.existing.seq}`, second.existing.body)
+const first = await rule('Minor: the indicator is visible to users.')
+const second = await rule('Patch.')
+console.log(first.appended, first.entry.id)
+console.log(second.appended, second.existing.id, second.existing.body)
 
-store.close()
+await store.close()
 ```
 
 **Then** only the first ruling lands, and the second call returns it:
 
 ```console
-$ node ruling.mjs "$CYNAPSE_HOME/cynapse.db"
-true truss-pagination-arb#10
-false truss-pagination-arb#10 Minor: the indicator is visible to users.
+$ node ruling.mjs "$DNA_STORE"
+true f0g30vth/168
+false f0g30vth/168 Minor: the indicator is visible to users.
 ```
 
 **When** the clerk writes the outcome back and closes the arbitration:
 
 ```console
 $ cynapse --as truss-ledger entry append truss-pagination --type truss.arbitration-outcome \
-    --parent truss-pagination#6 --ref truss-pagination-arb#10 --body "Ruled: minor."
-appended truss-pagination#8  01a11494-2ed7-7072-a55c-e261c08c4fd8
+    --parent f0g30vth/115 --ref f0g30vth/168 --body "Ruled: minor."
+appended f0g30vth/176 to truss-pagination
 
-$ cynapse --as truss-ledger state set truss-pagination escalation --kind needs-input \
-    --status resolved --subject council
+$ cynapse --as truss-ledger state set truss-pagination escalation --type needs-input \
+    --status resolved --participant council
 truss-pagination  escalation  needs-input  resolved → council
 
 $ cynapse --as truss-ledger state lifecycle truss-pagination-arb closed
@@ -150,9 +165,9 @@ truss-pagination-arb is now closed
 **Then** the mission's channel shows the disagreement and its outcome as one thread:
 
 ```console
-$ cynapse entry list truss-pagination --root truss-pagination#6 --exclude-type 'cynapse.*'
-truss-pagination#6  2026-10-07T04:16:54.725Z  wf-docs  truss.arbitration-needed  Docs and release disagree: patch or minor?
-truss-pagination#8  2026-10-07T04:16:58.071Z  truss-ledger  truss.arbitration-outcome  ↳truss-pagination#6  Ruled: minor.
+$ cynapse entry list truss-pagination --root f0g30vth/115
+f0g30vth/115  truss-pagination  2026-12-24T11:15:34.852699Z  wf-docs  truss.arbitration-needed  Docs and release disagree: patch or minor?
+f0g30vth/176  truss-pagination  2026-12-24T11:15:46.385320Z  truss-ledger  truss.arbitration-outcome  ↳f0g30vth/115  Ruled: minor.
 ```
 
 ## Related

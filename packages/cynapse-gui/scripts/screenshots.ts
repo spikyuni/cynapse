@@ -4,8 +4,14 @@
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
-type Channel = { handle: string; type: string; state: string; parent?: { seq: number; channelId: string }; id: string }
-type Entry = { channel: string; seq: number; parentSeq?: number; type: string }
+type Channel = {
+	handle: string
+	type: string
+	lifecycle: string
+	anchor?: { channelId: string; entryId: string }
+	id: string
+}
+type Entry = { id: string; parent?: string; type: string }
 
 const base = process.argv[2] ?? 'http://127.0.0.1:5173'
 const out = new URL('../screenshots/', import.meta.url).pathname
@@ -14,21 +20,24 @@ const get = async <T>(path: string): Promise<T> => (await fetch(`${base}${path}`
 const channels = await get<Channel[]>('/api/channels')
 const byId = new Map(channels.map((s) => [s.id, s]))
 const decisions = await get<Entry[]>('/api/search?types=truss.decision,sdd.decision')
-const arbitrated = decisions.find((d) => d.type === 'truss.decision' && d.parentSeq) ?? decisions[0]
+const arbitrated = decisions.find((d) => d.type === 'truss.decision' && d.parent) ?? decisions[0]
 const child =
-	channels.find((s) => s.type.endsWith('.arbitration') && s.state !== 'closed' && s.parent) ??
-	channels.find((s) => s.parent)
-const parent = child?.parent ? byId.get(child.parent.channelId) : undefined
-const reconciled = channels.find((s) => s.state === 'reconciled')
+	channels.find((s) => s.type.endsWith('.arbitration') && s.lifecycle !== 'closed' && s.anchor) ??
+	channels.find((s) => s.anchor)
+const parent = child?.anchor ? byId.get(child.anchor.channelId) : undefined
+const reconciled = channels.find((s) => s.lifecycle === 'reconciled')
 const graph = channels.find((s) => s.type === 'sdd.mission-graph')
 
 const shots: [name: string, path: string | undefined, keys?: string[]][] = [
 	['triage', '/'],
 	['hierarchy', '/tree'],
-	['channel-timeline', parent && child?.parent && `/s/${parent.handle}#${child.parent.seq}`, ['o']],
-	['channel-side-by-side', parent && child?.parent && `/s/${parent.handle}?side=${child.handle}#${child.parent.seq}`],
+	['channel-timeline', parent && child?.anchor && `/s/${parent.handle}#${child.anchor.entryId}`, ['o']],
+	[
+		'channel-side-by-side',
+		parent && child?.anchor && `/s/${parent.handle}?side=${child.handle}#${child.anchor.entryId}`,
+	],
 	['channel-distilled', reconciled && `/s/${reconciled.handle}`],
-	['provenance', arbitrated && `/p/${arbitrated.channel}/${arbitrated.seq}`],
+	['provenance', arbitrated && `/p/${arbitrated.id}`],
 	['mission-graph', graph && `/g/${graph.handle}`],
 	['search', '/search?types=truss.decision,sdd.decision'],
 	['keyboard-help', '/', ['?']],

@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import type { GraphNode, MissionGraph } from '../../core/graph.ts'
+import { short } from '../../core/ids.ts'
 import type { Channel, Entry } from '../../core/model.ts'
-import { Link, Loading, RefText } from '../components.tsx'
-import { navigate, useApi, useKeys, useListNav } from '../data.ts'
+import { EntryLink, Link, Loading, RefText } from '../components.tsx'
+import { navigate, useApi, useKeys, useListNav, useName } from '../data.ts'
 
 const W = 200
 const H = 70
@@ -26,8 +27,9 @@ function layout(nodes: GraphNode[]) {
 	return { pos, width, height }
 }
 
-export function Graph(props: { handle: string; at?: number }) {
-	const at = props.at !== undefined ? `?at=${props.at}` : ''
+export function Graph(props: { handle: string; at?: string }) {
+	const name = useName()
+	const at = props.at ? `?at=${props.at}` : ''
 	const { data, error } = useApi<MissionGraph>(`/api/graph/${encodeURIComponent(props.handle)}${at}`)
 	const { data: graphs } = useApi<Channel[]>('/api/channels?type=sdd.mission-graph')
 	const { data: entries } = useApi<Entry[]>(`/api/channels/${encodeURIComponent(props.handle)}/entries`)
@@ -42,15 +44,15 @@ export function Graph(props: { handle: string; at?: number }) {
 	const [index] = useListNav(nodes.length, open)
 
 	const steps = data?.steps ?? []
-	const stepIndex = data ? steps.indexOf(data.at) : -1
+	const stepIndex = data?.at ? steps.indexOf(data.at) : -1
 	const go = useCallback(
 		(i: number) => {
-			const seq = steps[Math.max(0, Math.min(i, steps.length - 1))]
-			if (seq === undefined) return
+			const step = steps[Math.max(0, Math.min(i, steps.length - 1))]
+			if (step === undefined) return
 			navigate(
-				seq === steps.at(-1)
+				step === steps.at(-1)
 					? { view: 'graph', handle: props.handle }
-					: { view: 'graph', handle: props.handle, at: seq },
+					: { view: 'graph', handle: props.handle, at: step },
 			)
 		},
 		[steps, props.handle],
@@ -80,7 +82,7 @@ export function Graph(props: { handle: string; at?: number }) {
 
 	if (!data) return <Loading error={error} />
 	const { pos, width, height } = layout(nodes)
-	const current = entries?.find((e) => e.seq === data.at)
+	const current = entries?.find((e) => e.id === data.at)
 	const counts: Record<string, number> = {}
 	for (const n of nodes) counts[n.status] = (counts[n.status] ?? 0) + 1
 	return (
@@ -128,15 +130,15 @@ export function Graph(props: { handle: string; at?: number }) {
 					latest <kbd>{'}'}</kbd>
 				</button>
 				<span className="muted">
-					step {stepIndex + 1}/{steps.length} · #{data.at}
+					step {stepIndex + 1}/{steps.length}
+					{data.at ? ` · ${short(data.at)}` : ''}
 				</span>
 			</div>
 			{current ? (
 				<p className="step-note">
-					<Link className="seq" to={{ view: 'channel', handle: props.handle, seq: current.seq }}>
-						#{current.seq}
-					</Link>{' '}
-					<span className="author">{current.author}</span> <code>{current.type}</code> <RefText text={current.body} />
+					<EntryLink className="seq" handle={props.handle} id={current.id} bare />{' '}
+					<span className="author">{name(current.author)}</span> <code>{current.type}</code>{' '}
+					<RefText text={current.body} />
 				</p>
 			) : null}
 			<div className="legend">

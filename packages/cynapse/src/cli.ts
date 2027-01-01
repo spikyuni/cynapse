@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 import { CommanderError } from 'commander'
 import { EXIT_OK, exitCodeFor, renderCliError } from './cli-error.js'
-import { silenceSqliteWarning } from './sqlite-warning.js'
-
-// The program is imported after the filter is in place, because loading it loads node:sqlite.
-silenceSqliteWarning()
-const { createProgram } = await import('./program.js')
-const { getOutputFormat } = await import('./output.js')
+import { getOutputFormat } from './output.js'
+import { createProgram } from './program.js'
 
 // `--version` and `--help` reach here as throws because the program runs with
 // exitOverride; they have already written their output and are a success, not a fault.

@@ -30,7 +30,7 @@ describe('linkRef', () => {
 	})
 
 	it('deep-links an entry shorthand inside the GUI', () => {
-		expect(linkRef('m-login#3')).toEqual({ text: 'm-login#3', href: '/s/m-login#3', external: false })
+		expect(linkRef('7f3k9m2q/1042')).toEqual({ text: '#1042', href: '/e/7f3k9m2q/1042', external: false })
 	})
 
 	it('leaves an unknown shorthand as text', () => {
@@ -40,11 +40,11 @@ describe('linkRef', () => {
 
 describe('splitRefs', () => {
 	it('finds shorthands inside prose', () => {
-		expect(splitRefs('Merged in gh:spikyuni/cynapse#34, see m-login#3.')).toEqual([
+		expect(splitRefs('Merged in gh:spikyuni/cynapse#34, see 7f3k9m2q/1042.')).toEqual([
 			'Merged in ',
 			{ text: 'gh:spikyuni/cynapse#34', href: 'https://github.com/spikyuni/cynapse/issues/34', external: true },
 			', see ',
-			{ text: 'm-login#3', href: '/s/m-login#3', external: false },
+			{ text: '#1042', href: '/e/7f3k9m2q/1042', external: false },
 			'.',
 		])
 	})

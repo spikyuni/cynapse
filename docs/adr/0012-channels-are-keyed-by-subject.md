@@ -2,6 +2,8 @@
 
 ## Status
 
+**Amended by [ADR-0015](0015-rebuild-on-dna.md), 2026-12-24**, from release 0.2.0.
+
 Accepted, 2026-10-03. Amends [ADR-0004](0004-stream-identity-handles-and-anchors.md).
 
 Built: channel kinds, owners, alias keys, and the key format. A subject's key is

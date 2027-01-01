@@ -1,5 +1,6 @@
 // A decision's provenance: the decision → the anchor that asked for it → the child
 // arbitration channel's transcript → the contributions those entries reference.
+import { ENTRY_ID, order } from './ids.ts'
 import type { Channel, Entry, Store } from './model.ts'
 
 export type Provenance = {
@@ -7,22 +8,25 @@ export type Provenance = {
 	/** The entry the decision replies to; for truss, the `arbitration-needed` anchor. */
 	anchor?: Entry
 	arbitration?: Channel
-	/** Content entries of the arbitration channel, without cynapse meta entries. */
+	/** The entries of the arbitration channel. */
 	transcript: Entry[]
 	/** Entries referenced by the anchor, the transcript, and the decision. */
 	contributions: Entry[]
 	/** Replies to the decision in its own channel. */
 	replies: Entry[]
-	/** Entry ids named in payloads (such as `data.contributions`), as `handle#seq`. */
+	/** The channel handle of each entry id named in payloads or refs. */
 	idRefs: Record<string, string>
 }
 
-export function provenance(store: Store, ref: string): Provenance | undefined {
-	const decision = store.entry(ref)
+/** `ref` is the decision's id. */
+export async function provenance(store: Store, ref: string): Promise<Provenance | undefined> {
+	const decision = await store.entry(ref)
 	if (!decision) return undefined
-	const anchor = decision.parent ? store.entry(decision.parent) : undefined
-	const arbitration = anchor ? store.children(anchor.channelId).find((s) => s.parent?.entryId === anchor.id) : undefined
-	const transcript = arbitration ? store.entries(arbitration.id).filter((e) => !e.type.startsWith('cynapse.')) : []
+	const anchor = decision.parent ? await store.entry(decision.parent) : undefined
+	const arbitration = anchor
+		? (await store.children(anchor.channelId)).find((s) => s.anchor?.entryId === anchor.id)
+		: undefined
+	const transcript = arbitration ? await store.entries(arbitration.id) : []
 
 	const seen = new Set<string>([decision.id, ...(anchor ? [anchor.id] : []), ...transcript.map((e) => e.id)])
 	const contributions: Entry[] = []
@@ -35,34 +39,33 @@ export function provenance(store: Store, ref: string): Provenance | undefined {
 		for (const r of pointers) {
 			// A scheme ref (gh:, npm:, https:) points outside cynapse.
 			if (/^[a-z]+:/.test(r)) continue
-			const found = store.entry(r)
-			if (found && !found.type.startsWith('cynapse.') && !seen.has(found.id)) {
+			const found = await store.entry(r)
+			if (found && !seen.has(found.id)) {
 				seen.add(found.id)
 				contributions.push(found)
 			}
 		}
 	}
-	contributions.sort((a, b) => a.channel.localeCompare(b.channel) || a.seq - b.seq)
+	contributions.sort((a, b) => a.channel.localeCompare(b.channel) || order(a.id) - order(b.id))
 
-	const replies = store.entries(decision.channelId).filter((e) => e.root === decision.id || e.parent === decision.id)
+	const replies = (await store.entries(decision.channelId)).filter(
+		(e) => e.root === decision.id || e.parent === decision.id,
+	)
 
-	const idRefs = payloadIdRefs(store, [decision, ...(anchor ? [anchor] : []), ...transcript])
+	const idRefs = await payloadIdRefs(store, [decision, ...(anchor ? [anchor] : []), ...transcript])
 	return { decision, anchor, arbitration, transcript, contributions, replies, idRefs }
 }
 
-const ENTRY_ID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i
-
-/** Entry ids found in the entries' payloads (top-level strings and string lists), as `handle#seq`. */
-export function payloadIdRefs(store: Store, entries: Entry[]): Record<string, string> {
-	const out: Record<string, string> = {}
-	for (const entry of entries) {
-		for (const value of Object.values(entry.data ?? {})) {
-			for (const candidate of Array.isArray(value) ? value : [value]) {
-				if (typeof candidate !== 'string' || !ENTRY_ID.test(candidate) || candidate in out) continue
-				const found = store.entry(candidate)
-				if (found) out[candidate] = `${found.channel}#${found.seq}`
-			}
-		}
-	}
-	return out
+/**
+ * The channel handle of each entry id in the entries' refs and payloads (top-level strings
+ * and string lists), so the UI can name the entry `handle#1042`.
+ */
+export async function payloadIdRefs(store: Store, entries: Entry[]): Promise<Record<string, string>> {
+	const ids = new Set(
+		entries
+			.flatMap((entry) => [...entry.refs, ...Object.values(entry.data ?? {}).flat()])
+			.filter((value): value is string => typeof value === 'string' && ENTRY_ID.test(value)),
+	)
+	const found = await Promise.all([...ids].map((id) => store.entry(id)))
+	return Object.fromEntries(found.flatMap((entry) => (entry ? [[entry.id, entry.channel]] : [])))
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { channelIdOf, channelKey } from './channel-key.js'
+import { channelKey } from './channel-key.js'
 import { CynapseError } from './cli-error.js'
-import { uuidv5 } from './ids.js'
 
 describe('channelKey', () => {
 	it('spells the key as subject:<store>:<native id>', () => {
@@ -24,21 +23,5 @@ describe('channelKey', () => {
 		['a native id with whitespace', { store: 'gh', nativeId: ' x' }],
 	])('rejects %s', (_name, subject) => {
 		expect(() => channelKey(subject)).toThrow(CynapseError)
-	})
-})
-
-describe('channelIdOf', () => {
-	it('derives the same UUIDv5 for the same store and native id', () => {
-		const subject = { store: 'gh', nativeId: 'R_kgDOPfmJ6A' }
-		expect(channelIdOf(subject)).toBe(uuidv5('subject:gh:R_kgDOPfmJ6A'))
-		expect(channelIdOf({ ...subject })).toBe(channelIdOf(subject))
-	})
-
-	it('never changes the id a subject derives, because entries carry it forever', () => {
-		expect(channelIdOf({ store: 'gh', nativeId: 'R_kgDOPfmJ6A' })).toBe('0531b529-5681-5678-a2e4-9a2699fb907b')
-	})
-
-	it('derives different ids for the same native id in different stores', () => {
-		expect(channelIdOf({ store: 'gh', nativeId: '1' })).not.toBe(channelIdOf({ store: 'asana', nativeId: '1' }))
 	})
 })

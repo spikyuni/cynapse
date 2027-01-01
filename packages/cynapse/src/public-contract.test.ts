@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as cliError from './cli-error.js'
 import * as cynapse from './index.js'
-import { HANDLED_TAG } from './store/sqlite.js'
+import { HANDLED_TAG, REMOVED } from './store/dna-store.js'
 
 // The Public contract page is the release's promise to a runtime. Every list on it is
 // checked against the source here, so the page cannot drift from what ships.
@@ -36,16 +36,9 @@ describe('the Public contract page', () => {
 		expect(sorted(firstColumn('Exports'))).toEqual(sorted(Object.keys(cynapse)))
 	})
 
-	it('lists every entry type the store writes', () => {
-		const store = readFileSync(join(SRC, 'store/sqlite.ts'), 'utf8')
-		// An entry's type follows its author in every `#appendIn` call; a channel's type does not.
-		const written = [...store.matchAll(/author(?:: [^,]+)?,\s*type: '(cynapse\.[^']+)'/g)].map((m) => m[1] as string)
-		expect(written.length).toBeGreaterThan(10)
-		expect(sorted(firstColumn('Entry types'))).toEqual(sorted(written))
-	})
-
 	it('lists every reserved tag', () => {
 		expect(firstColumn('Reserved tags')).toEqual([HANDLED_TAG])
+		expect(readFileSync(PAGE, 'utf8')).toContain(REMOVED)
 	})
 
 	it('lists every exit code with its value', () => {

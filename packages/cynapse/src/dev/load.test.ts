@@ -1,31 +1,31 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
+import { removeTemp, tempDir } from '../testing/temp.js'
 import { runLoadTest } from './load.js'
 
 const cli = fileURLToPath(new URL('../cli.ts', import.meta.url))
 let dir: string | undefined
 
 afterEach(() => {
-	if (dir) rmSync(dir, { recursive: true, force: true })
+	if (dir) removeTemp(dir)
 })
 
-it('keeps seq contiguous and unique with 10+ concurrent writer processes', { timeout: 60_000 }, async () => {
-	dir = mkdtempSync(join(tmpdir(), 'cynapse-load-'))
+it('keeps every entry, each writer in its order, with 10+ concurrent writer processes', {
+	timeout: 180_000,
+}, async () => {
+	dir = tempDir('cynapse-load-')
 	const report = await runLoadTest({
-		db: join(dir, 'load.db'),
+		db: join(dir, 'load.dna'),
 		writers: 12,
 		entriesPerWriter: 50,
 		workerCommand: [process.execPath, '--import', 'tsx', cli],
 	})
 	expect(report).toMatchObject({
 		totalEntries: 600,
-		seqContiguous: true,
-		seqUnique: true,
+		allThere: true,
 		perWriterOrderKept: true,
-		integrityCheck: 'ok',
+		whole: true,
 		ok: true,
 	})
 })

@@ -22,7 +22,7 @@ time by people and tools that never pass through cynapse. So **each fact has one
 | Discussions between agents, such as arbitrations | Code review: pull requests |
 | Coordination and leases | Design discussion: GitHub discussions |
 | Read state: who has read what | Decisions worth keeping: ADRs in the repository |
-| Messages between participants, and the `live` or `retired` status a runtime asserts | A subject's metadata and its relations |
+| Messages between participants, and the `active` or `retired` status a runtime asserts | A subject's metadata and its relations |
 
 cynapse's store is used only where no external store fits, or where the one available
 lacks a capability that is needed. GitHub comments and Asana stories can be edited and
@@ -91,7 +91,7 @@ what was written, and what was written carries a stamp pointing back.
 
 ## Raw conversation stays out of repositories
 
-The database lives outside any repository. Only a distilled result reaches one, as an
+The store lives outside any repository. Only a distilled result reaches one, as an
 intended artifact: an ADR, or one summary per reconciled channel. Agents read the raw
 conversation through the CLI's narrow reads, never by searching files
 ([Storage](/cynapse/concepts/storage/)).

@@ -212,6 +212,9 @@ importers:
 
   packages/cynapse:
     dependencies:
+      '@cyberuni/dna':
+        specifier: ^0.2.0
+        version: 0.2.0
       commander:
         specifier: ^15.0.0
         version: 15.0.0
@@ -692,6 +695,10 @@ packages:
   '@ctrl/tinycolor@4.2.1':
     resolution: {integrity: sha512-Vh5uy9Y1JBMId6J1f68TMXnZrTCvNdo9Fu2k0d1YnJngR+sM5kWTKl441c/3TFs+cG0NWOjRWgQ/iaWhbYx+7A==}
     engines: {node: '>=14'}
+
+  '@cyberuni/dna@0.2.0':
+    resolution: {integrity: sha512-AQjh1G56yQDChh/5+eBc0Va8f/Sg8uRhOHJ61EgakyriRcTteXwJS6cGBEngo4kqWijU4eZpgJytzltr6ju9AA==}
+    engines: {node: '>=22'}
 
   '@emnapi/core@1.11.1':
     resolution: {integrity: sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ==}
@@ -3949,6 +3956,8 @@ snapshots:
   '@conventional-changelog/template@1.4.0': {}
 
   '@ctrl/tinycolor@4.2.1': {}
+
+  '@cyberuni/dna@0.2.0': {}
 
   '@emnapi/core@1.11.1':
     dependencies:

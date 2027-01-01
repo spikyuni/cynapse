@@ -11,9 +11,9 @@ drift.
 ## Defining a view
 
 ```bash
-cynapse channel view m-seq-order distilled \
+cynapse channel view m-channel-ids distilled \
   --type sdd.decision --type sdd.gate --type sdd.leash
-cynapse entry list m-seq-order --view distilled
+cynapse entry list m-channel-ids --view distilled
 ```
 
 A filter combines:
@@ -27,15 +27,14 @@ A filter combines:
 | `--author <participant>` | Entries by any of these authors |
 | `--exclude-author <participant>` | Not entries by this author |
 
-Defining a view writes a `cynapse.view.defined` entry, and defining it again under the
-same name replaces the filter. The channel's [briefing](/cynapse/concepts/channels/#the-briefing)
+Defining a view again under the same name replaces the filter. The channel's [briefing](/cynapse/concepts/channels/#the-briefing)
 lists its views.
 
 An excluded tag is checked against the entry's *current* tags, so removing the tag
 brings the entry back.
 
 `entry list --view <name>` combines the view's filter with any other options on the
-command, so `--view distilled --after 12 --meta-only` works.
+command, so `--view distilled --after <entry> --meta-only` works.
 
 ## Limits
 

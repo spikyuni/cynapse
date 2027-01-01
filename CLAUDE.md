@@ -93,18 +93,22 @@ Ships as an npm package:
 
 Prototype stage. The core model from
 `.research/agent-messaging-architecture/conclusion.md` is built: channels of immutable
-entries behind a `Store` interface (`src/store/types.ts`), with a stock-SQLite
-implementation (`node:sqlite`, WAL, `seq` assigned under `BEGIN IMMEDIATE`, no daemon),
+entries behind an async `Store` interface (`src/store/types.ts`), kept in
+[DNA](https://github.com/cyberuni/dna) ([ADR-0015](docs/adr/0015-rebuild-on-dna.md)),
 and CLI commands for channels, entries, read cursors, tags and state records.
 ADR-0012 (channels keyed by subject: address and work channels, owners, alias keys) is
-built. ADR-0013 (messaging between participants) is built: schema migrations, the
-participant registry (`cynapse participant`, `resolveAddress`, `entry send`), followed
-threads, `excludeTags`/`excludeAuthors`, `entry wait`, the change token
-(`cynapse changes`) and owner-only `cynapse.handled`. ADR-0014 (deleting an entry or a channel) is
-built. ADR-0010 and ADR-0011 (subjects across stores, guide and compose) are
-accepted but not built yet. `cynapse dev seed` builds an example world and
-`cynapse dev load-test` checks `seq` under concurrent writer processes. Sync, the hub,
+built. ADR-0013 (messaging between participants) is built: the participant registry
+(`cynapse participant`, `resolveAddress`, `entry send`), followed threads,
+`excludeTags`/`excludeAuthors`, `entry wait`, the change token (`cynapse changes`) and
+owner-only `cynapse.handled`. ADR-0014 (deleting an entry or a channel) is built, as
+ADR-0015 changes it: retract or erase. ADR-0010 and ADR-0011 (subjects across stores,
+guide and compose) are accepted but not built yet. `cynapse dev seed` builds an example
+world and `cynapse dev load-test` checks concurrent writer processes. Sync, the hub,
 `init-cynapse`, and skills have not shipped yet.
+
+Running or testing cynapse needs the `dna` program on the PATH, or `$DNA_PROGRAM`.
+Tests use temporary stores and a temporary `$XDG_DATA_HOME`
+(`packages/cynapse/src/testing/global-setup.ts`).
 
 ### Plugin layout
 

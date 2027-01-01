@@ -22,7 +22,7 @@ export function Search(props: { types: string[]; tags: string[] }) {
 	const { data, error } = useApi<Entry[]>(active ? `/api/search?${query}` : undefined)
 	const results = data ?? []
 	const open = useCallback(
-		(i: number) => results[i] && navigate({ view: 'channel', handle: results[i].channel, seq: results[i].seq }),
+		(i: number) => results[i] && navigate({ view: 'channel', handle: results[i].channel, entry: results[i].id }),
 		[results],
 	)
 	const [index] = useListNav(results.length, open)
@@ -56,11 +56,9 @@ export function Search(props: { types: string[]; tags: string[] }) {
 			</form>
 			{facets ? (
 				<div className="toolbar facets">
-					{facets.types
-						.filter((t) => !t.startsWith('cynapse.'))
-						.map((t) => (
-							<TypeChip key={t} type={t} active={props.types.includes(t)} onClick={() => toggle('types', t)} />
-						))}
+					{facets.types.map((t) => (
+						<TypeChip key={t} type={t} active={props.types.includes(t)} onClick={() => toggle('types', t)} />
+					))}
 				</div>
 			) : null}
 			{facets ? (

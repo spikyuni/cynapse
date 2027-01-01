@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import type { Command } from 'commander'
 import { CynapseError } from '../cli-error.js'
 import { output } from '../output.js'
@@ -16,9 +17,11 @@ export function registerGui(program: Command): void {
 			const store = openCommandStore(command)
 			let gui: Awaited<ReturnType<GuiModule['start']>>
 			try {
-				gui = await start({ store, port })
+				// Only an explicit --as: an agent's $CYNAPSE_PARTICIPANT must not turn the Council's viewer into its own.
+				const { as: participant, db } = command.optsWithGlobals<{ as?: string; db?: string }>()
+				gui = await start({ store, port, participant, db: db === undefined ? undefined : resolve(db) })
 			} catch (error) {
-				store.close()
+				await store.close()
 				if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
 					throw new CynapseError(`port ${port} is in use; pass --port <n> to pick another`, {
 						code: 'port_in_use',
@@ -32,7 +35,7 @@ export function registerGui(program: Command): void {
 			// The server keeps the process alive; the store stays open until it stops.
 			onStop(async () => {
 				await gui.close()
-				store.close()
+				await store.close()
 			})
 		})
 }

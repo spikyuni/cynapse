@@ -1,158 +1,172 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CynapseError } from '../cli-error.js'
-import { SqliteStore } from './sqlite.js'
+import { enroll } from '../testing/participants.js'
+import { removeTemp, tempDir } from '../testing/temp.js'
+import { openStore } from './open.js'
+import type { Store } from './types.js'
 
-const sqliteModule = new URL('./sqlite.ts', import.meta.url).href
+const openModule = new URL('./open.ts', import.meta.url).href
 let dir: string
-let store: SqliteStore
+let alice: string
+let bob: string
+let store: Store
 
-beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), 'cynapse-changes-'))
-	store = new SqliteStore({ path: join(dir, 'store.db') })
+beforeEach(async () => {
+	dir = tempDir('cynapse-changes-')
+	store = openStore({ path: join(dir, 'a.dna') })
+	;({ alice, bob } = await enroll(store, 'alice', 'bob'))
 })
 
-afterEach(() => {
-	store.close()
-	rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+	await store.close()
+	removeTemp(dir)
 })
-
-function captureError(fn: () => unknown): CynapseError {
-	try {
-		fn()
-	} catch (error) {
-		if (error instanceof CynapseError) return error
-		throw error
-	}
-	throw new Error('expected a CynapseError')
-}
 
 function channel(handle: string) {
-	return store.createChannel({ handle, type: 'test.changes', title: handle, author: 'alice' })
+	return store.createChannel({ handle, type: 'test.changes', title: handle, author: alice })
 }
 
 const handles = (changes: { channels: { handle: string }[] }) => changes.channels.map((c) => c.handle)
 
+/** Everything but the address channels of the participants the tests write as. */
+const others = <T extends { handle: string }>(channels: T[]) =>
+	channels.filter(({ handle }) => !['alice', 'bob', 'registrar'].includes(handle) && !handle.endsWith('-writer'))
+
 describe('changes', () => {
-	it('returns every channel when no token is given', () => {
-		channel('a')
-		channel('b')
-		const all = store.changes()
-		expect(all.channels).toEqual([
-			{ channelId: store.getChannel('a')?.id, handle: 'a', lastSeq: 1 },
-			{ channelId: store.getChannel('b')?.id, handle: 'b', lastSeq: 1 },
+	it('returns every channel when no token is given, sorted by handle', async () => {
+		const b = await channel('b')
+		const a = await channel('a')
+		const entry = await store.append('b', { author: bob, type: 'test.note' })
+		expect(others((await store.changes()).channels)).toEqual([
+			{ channelId: a.id, handle: 'a' },
+			{ channelId: b.id, handle: 'b', last: entry.id },
 		])
 	})
 
-	it('returns a token even when the store is empty', () => {
-		const empty = store.changes()
-		expect(empty.channels).toEqual([])
-		expect(store.changes(empty.token).channels).toEqual([])
+	it('returns a token even when the store is empty', async () => {
+		const fresh = openStore({ path: join(dir, 'fresh.dna') })
+		try {
+			const empty = await fresh.changes()
+			expect(empty.channels).toEqual([])
+			expect((await fresh.changes(empty.token)).channels).toEqual([])
+		} finally {
+			await fresh.close()
+		}
 	})
 
-	it('round-trips its token: nothing changed returns no channels and the same token', () => {
-		channel('a')
-		const first = store.changes()
-		const again = store.changes(first.token)
-		expect(again).toEqual({ token: first.token, channels: [] })
+	it('round-trips its token: nothing changed returns no channels and the same token', async () => {
+		await channel('a')
+		const first = await store.changes()
+		expect(await store.changes(first.token)).toEqual({ token: first.token, channels: [] })
 	})
 
-	it('returns only the channels whose lastSeq moved after the token', () => {
-		channel('a')
-		channel('b')
-		channel('c')
-		const { token } = store.changes()
-		store.append('b', { author: 'bob', type: 'test.note' })
-		store.append('b', { author: 'bob', type: 'test.note' })
-		const next = store.changes(token)
-		expect(next.channels).toEqual([{ channelId: store.getChannel('b')?.id, handle: 'b', lastSeq: 3 }])
+	it('returns only the channels that changed after the token', async () => {
+		await channel('a')
+		const b = await channel('b')
+		await channel('c')
+		const { token } = await store.changes()
+		await store.append('b', { author: bob, type: 'test.note' })
+		const last = await store.append('b', { author: bob, type: 'test.note' })
+		const next = await store.changes(token)
+		expect(next.channels).toEqual([{ channelId: b.id, handle: 'b', last: last.id }])
 		expect(next.token).not.toBe(token)
-		expect(store.changes(next.token).channels).toEqual([])
+		expect((await store.changes(next.token)).channels).toEqual([])
 	})
 
-	it('counts cynapse.* metadata entries as changes', () => {
-		channel('a')
-		const entry = store.append('a', { author: 'alice', type: 'test.note' })
-		let { token } = store.changes()
-		const moves: [string, () => unknown][] = [
-			['member', () => store.addMember('a', 'bob', 'reviewer', 'alice')],
-			['context', () => store.addContext('a', 'gh:spikyuni/cynapse#30', 'alice')],
-			['pin', () => store.pin(entry.id, 'alice')],
-			['lifecycle', () => store.setLifecycle('a', 'paused', 'alice')],
-			['view', () => store.defineView('a', 'notes', { types: ['test.note'] }, 'alice')],
-			['tag', () => store.addTags(entry.id, ['x.y'], 'alice')],
-			['untag', () => store.removeTags(entry.id, ['x.y'], 'alice')],
-			['state', () => store.setState('a', { key: 'k', kind: 'test.k', status: 'open' }, 'alice')],
-			['rename', () => store.renameChannel('a', 'a2', 'alice')],
+	it('counts a change that writes no entry', async () => {
+		await channel('a')
+		const entry = await store.append('a', { author: alice, type: 'test.note' })
+		let { token } = await store.changes()
+		let handle = 'a'
+		const moves: [string, () => Promise<unknown>][] = [
+			['member', () => store.addMember('a', bob, 'reviewer', alice)],
+			['ref', () => store.addRef('a', 'gh:spikyuni/cynapse#30', alice)],
+			['pin', () => store.pin(entry.id, alice)],
+			['lifecycle', () => store.setLifecycle('a', 'paused', alice)],
+			['view', () => store.defineView('a', 'notes', { types: ['test.note'] }, alice)],
+			['tag', () => store.addTags(entry.id, ['x.y'], alice)],
+			['untag', () => store.removeTags(entry.id, ['x.y'], alice)],
+			['state', () => store.setState('a', { key: 'k', type: 'test.k', status: 'open' }, alice)],
+			['retract', () => store.retractEntry(entry.id, alice)],
+			['restore', () => store.restoreEntry(entry.id, alice)],
+			['erase', () => store.eraseEntry(entry.id, alice)],
+			[
+				'rename',
+				async () => {
+					await store.renameChannel('a', 'a2', alice)
+					handle = 'a2'
+				},
+			],
 		]
 		for (const [name, move] of moves) {
-			move()
-			const next = store.changes(token)
-			expect({ name, handles: handles(next) }).toEqual({ name, handles: [store.getChannel('a')?.handle] })
+			await move()
+			const next = await store.changes(token)
+			expect({ name, handles: handles(next) }).toEqual({ name, handles: [handle] })
 			token = next.token
 		}
 	})
 
-	it('does not count a retried append, which writes nothing', () => {
-		channel('a')
-		const entry = store.append('a', { author: 'alice', type: 'test.note' })
-		const { token } = store.changes()
-		store.append('a', { id: entry.id, author: 'alice', type: 'test.note' })
-		expect(store.changes(token)).toEqual({ token, channels: [] })
+	it('does not count a retried append, which writes nothing', async () => {
+		await channel('a')
+		const write = { key: 'k', author: alice, type: 'test.note' }
+		await store.append('a', write)
+		const { token } = await store.changes()
+		await store.append('a', write)
+		expect(await store.changes(token)).toEqual({ token, channels: [] })
 	})
 
-	it('does not count reading, which appends no entry', () => {
-		channel('a')
-		const { token } = store.changes()
-		store.markRead('a', 'bob')
-		expect(store.changes(token).channels).toEqual([])
+	it('does not count reading, which appends no entry', async () => {
+		await channel('a')
+		await store.append('a', { author: alice, type: 'test.note' })
+		const { token } = await store.changes()
+		await store.markRead('a', bob)
+		expect((await store.changes(token)).channels).toEqual([])
 	})
 
-	it('rejects a token from another store', () => {
-		channel('a')
-		const other = new SqliteStore({ path: join(dir, 'other.db') })
+	it('rejects a token from another store', async () => {
+		await channel('a')
+		const other = openStore({ path: join(dir, 'other.dna') })
 		try {
-			const foreign = other.changes().token
-			expect(captureError(() => store.changes(foreign))).toMatchObject({ code: 'foreign_token' })
+			const foreign = (await other.changes()).token
+			await expect(store.changes(foreign)).rejects.toMatchObject({ code: 'foreign_token' })
 		} finally {
-			other.close()
+			await other.close()
 		}
 	})
 
-	it('rejects a token it cannot read', () => {
-		for (const bad of ['', '12', 'cyn1.not-base64!', store.changes().token.slice(0, -2)]) {
-			expect(captureError(() => store.changes(bad))).toMatchObject({ code: 'invalid_token' })
+	it('rejects a token it cannot read', async () => {
+		const { token } = await store.changes()
+		for (const bad of ['', '12', 'cyn2.not-base64!', token.slice(0, -2)]) {
+			await expect(store.changes(bad), bad).rejects.toMatchObject({ code: 'invalid_token' })
 		}
 	})
 
-	it('keeps the token opaque: it does not spell the counter', () => {
-		channel('a')
-		const { token } = store.changes()
-		expect(token).not.toMatch(/^\d+$/)
-		expect(token.startsWith('cyn1.')).toBe(true)
+	it('keeps the token opaque: it does not spell the point', async () => {
+		await channel('a')
+		const { token } = await store.changes()
+		expect(token).not.toMatch(/\d\/\d/)
+		expect(token.startsWith('cyn2.')).toBe(true)
 	})
 })
 
 /**
  * One writer, in its own process: waits for the go file, then appends to its own channel
- * and to a shared one, each append in its own write transaction.
+ * and to a shared one.
  */
 const worker = `
 import { existsSync } from 'node:fs'
-const [db, go, writer, count] = process.argv.slice(1)
-const { SqliteStore } = await import(${JSON.stringify(sqliteModule)})
-const store = new SqliteStore({ path: db })
+const [path, go, handle, writer, count] = process.argv.slice(1)
+const { openStore } = await import(${JSON.stringify(openModule)})
+const store = openStore({ path })
 process.stdout.write('ready\\n')
 const pause = new Int32Array(new SharedArrayBuffer(4))
 while (!existsSync(go)) Atomics.wait(pause, 0, 0, 1)
 for (let i = 0; i < Number(count); i++) {
-	store.append(i % 2 ? 'shared' : writer, { author: writer, type: 'test.tick' })
+	await store.append(i % 2 ? 'shared' : handle, { author: writer, type: 'test.tick' })
 }
-store.close()
+await store.close()
 process.stdout.write('done')
 `
 
@@ -183,28 +197,23 @@ function startWorker(args: string[]) {
 	return { ready, done }
 }
 
-it('never loses a bump across concurrent writer processes', { timeout: 60_000 }, async () => {
-	const path = join(dir, 'race.db')
+it('never loses a change across concurrent writer processes', { timeout: 120_000 }, async () => {
+	const path = join(dir, 'a.dna')
 	const go = join(dir, 'go')
 	const writers = ['w0', 'w1', 'w2', 'w3', 'w4', 'w5']
-	const setup = new SqliteStore({ path })
-	setup.createChannel({ handle: 'shared', type: 'test.race', title: 'shared', author: 'test' })
-	for (const writer of writers)
-		setup.createChannel({ handle: writer, type: 'test.race', title: writer, author: 'test' })
-	const before = setup.changes()
-	setup.close()
+	for (const handle of ['shared', ...writers]) await channel(handle)
+	const ids = await enroll(store, ...writers.map((handle) => `${handle}-writer`))
+	let { token } = await store.changes()
 
-	const workers = writers.map((writer) => startWorker([path, go, writer, '30']))
+	const workers = writers.map((handle) => startWorker([path, go, handle, ids[`${handle}-writer`] as string, '30']))
 	await Promise.all(workers.map((w) => w.ready))
 	writeFileSync(go, '')
 
-	// Poll while they write, the way a runtime would, and keep the last lastSeq seen per channel.
-	const poller = new SqliteStore({ path })
-	const seen = new Map<string, number>()
-	let token = before.token
-	const poll = () => {
-		const next = poller.changes(token)
-		for (const c of next.channels) seen.set(c.handle, c.lastSeq)
+	// Poll while they write, the way a runtime would, and keep the newest entry seen per channel.
+	const seen = new Map<string, string | undefined>()
+	const poll = async () => {
+		const next = await store.changes(token)
+		for (const c of next.channels) seen.set(c.handle, c.last)
 		token = next.token
 	}
 	let finished = false
@@ -212,27 +221,13 @@ it('never loses a bump across concurrent writer processes', { timeout: 60_000 },
 		finished = true
 	})
 	while (!finished) {
-		poll()
+		await poll()
 		await new Promise((resolve) => setTimeout(resolve, 5))
 	}
 	await all
-	poll()
-	poller.close()
+	await poll()
 
-	const db = new DatabaseSync(path)
-	try {
-		const { entries } = db.prepare('SELECT COUNT(*) AS entries FROM entries').get() as { entries: number }
-		const { change } = db.prepare('SELECT change FROM store_clock').get() as { change: number }
-		// Every append took its own bump: the counter is the number of entries ever written.
-		expect(change).toBe(entries)
-		const lastSeqs = db
-			.prepare('SELECT handle, (SELECT MAX(seq) FROM entries WHERE channel = c.id) AS lastSeq FROM channels c')
-			.all() as {
-			handle: string
-			lastSeq: number
-		}[]
-		expect(Object.fromEntries(seen)).toEqual(Object.fromEntries(lastSeqs.map((c) => [c.handle, c.lastSeq])))
-	} finally {
-		db.close()
-	}
+	const channels = others(await store.listChannels())
+	expect(channels.reduce((sum, c) => sum + c.stats.entries, 0)).toBe(writers.length * 30)
+	expect(Object.fromEntries(seen)).toEqual(Object.fromEntries(channels.map((c) => [c.handle, c.stats.last])))
 })

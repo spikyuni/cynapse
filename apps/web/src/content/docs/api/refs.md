@@ -12,7 +12,7 @@ import { renderRef, type RenderedRef } from 'cynapse/refs'
 ```
 
 `cynapse/refs` is its own entry point and imports nothing, so a browser bundle can render references
-without pulling in `node:sqlite`. `renderRef` and `RenderedRef` are also re-exported from `cynapse`
+without pulling in the store. `renderRef` and `RenderedRef` are also re-exported from `cynapse`
 itself, for code that already depends on the whole package.
 
 ## `renderRef(ref)` → `RenderedRef`
@@ -37,7 +37,7 @@ A reference that does not parse, or has an unknown scheme, is never an error: it
 | `npm:cynapse` | `https://www.npmjs.com/package/cynapse` |
 | `asana:1234567890` | `https://app.asana.com/0/0/1234567890` (digits only; `markdown` text is `asana:1234567890`) |
 | `https://example.com/a` (or `http://`) | itself; `markdown` is `<https://example.com/a>` |
-| `truss-auth#4` (an internal `handle#seq`) | none |
+| `7f3k9m2q/1042` (an entry id) | none |
 | `jira:ABC-1` (unknown scheme) | none |
 
 ```ts
@@ -48,8 +48,8 @@ renderRef('gh:spikyuni/cynapse#12')
 //   markdown: '[spikyuni/cynapse#12](https://github.com/spikyuni/cynapse/issues/12)',
 // }
 
-renderRef('truss-auth#4')
-// { ref: 'truss-auth#4', markdown: '`truss-auth#4`' }
+renderRef('7f3k9m2q/1042')
+// { ref: '7f3k9m2q/1042', markdown: '`7f3k9m2q/1042`' }
 ```
 
 A GitHub issue and a pull request share the `#12` form and both render with an `/issues/` URL, which
@@ -57,7 +57,7 @@ GitHub redirects to the pull request when that is what the number is.
 
 ## Where references appear
 
-Channel `context`, an entry's `refs` and [`--ref`](/cynapse/cli/entry/#cynapse-entry-append) all hold
+A channel's `refs`, an entry's `refs` and [`--ref`](/cynapse/cli/entry/#cynapse-entry-append) all hold
 shorthands as written. The CLI renders them as links in `channel show` and `entry show`
 (the latter adds a `links` array under `--json`).
 

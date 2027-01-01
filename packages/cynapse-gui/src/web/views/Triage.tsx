@@ -1,17 +1,25 @@
 import { useCallback, useMemo, useState } from 'react'
+import { short } from '../../core/ids.ts'
+import type { NoReader } from '../../core/participants.ts'
 import type { Triage as TriageData } from '../../core/triage.ts'
-import { Empty, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
-import { navigate, post, useApi, useKeys, useListNav } from '../data.ts'
+import { Empty, EntryLink, Link, Loading, RefText, TypeChip, time } from '../components.tsx'
+import { navigate, post, useApi, useKeys, useListNav, useName } from '../data.ts'
 import type { Route } from '../route.ts'
 
 type Item = { key: string; route: Route }
 
-export function AnswerBox(props: { channel: string; stateKey: string; options?: string[]; onDone: () => void }) {
+export function AnswerBox(props: {
+	channel: string
+	/** What is answered: a needs-input record, or an entry that awaits the Council. */
+	asked: { key: string } | { entry: string }
+	options?: string[]
+	onDone: () => void
+}) {
 	const [body, setBody] = useState('')
 	const [error, setError] = useState<string>()
 	const submit = async (choice?: string) => {
 		try {
-			await post('/api/answer', { channel: props.channel, key: props.stateKey, body: body.trim() || choice, choice })
+			await post('/api/answer', { channel: props.channel, ...props.asked, body: body.trim() || choice, choice })
 			props.onDone()
 		} catch (err) {
 			setError((err as Error).message)
@@ -55,15 +63,16 @@ export function AnswerBox(props: { channel: string; stateKey: string; options?: 
 }
 
 export function Triage() {
-	const { data, error } = useApi<TriageData>('/api/triage')
+	const name = useName()
+	const { data, error } = useApi<TriageData & { noReader?: NoReader }>('/api/triage')
 	const [answering, setAnswering] = useState<string>()
 	const items: Item[] = useMemo(
 		() =>
 			data
 				? [
 						...data.needsInput.map((n) => ({
-							key: `n:${n.handle}:${n.key}`,
-							route: { view: 'channel', handle: n.handle, seq: n.seq } as Route,
+							key: `n:${n.handle}:${n.key ?? n.entry}`,
+							route: { view: 'channel', handle: n.handle, entry: n.entry } as Route,
 						})),
 						...data.arbitrations.map((a) => ({
 							key: `a:${a.handle}`,
@@ -91,24 +100,44 @@ export function Triage() {
 
 	if (!data) return <Loading error={error} />
 	const total = data.needsInput.length + data.arbitrations.length
+	const missing = data.noReader
+	const heading = missing
+		? `nobody is registered as ${missing.name}`
+		: total
+			? `${total} need your hands`
+			: 'nothing needs your hands'
 	return (
 		<div className="view">
 			<h1>
-				Triage <span className="muted">— {total ? `${total} need your hands` : 'nothing needs your hands'}</span>
+				Triage <span className="muted">— {heading}</span>
 			</h1>
 
-			<section>
+			{missing ? (
+				<div className="card alert">
+					<p>
+						Nobody is registered as <strong>{missing.name}</strong>, so what needs their input and what they have not
+						read cannot be listed. Register them:
+					</p>
+					<pre>{missing.commands.join('\n')}</pre>
+					<p>
+						<Link to="/tree">Hierarchy</Link> and <Link to="/search">Search</Link> work without a reader.
+					</p>
+				</div>
+			) : null}
+
+			<section hidden={!!missing}>
 				<h2>Needs your input</h2>
 				{data.needsInput.length === 0 ? <Empty what="needs-input for the Council" /> : null}
 				{data.needsInput.map((n) => {
-					const key = `n:${n.handle}:${n.key}`
+					const key = `n:${n.handle}:${n.key ?? n.entry}`
 					return (
 						<div key={key} className="card alert" data-selected={selected === key}>
 							<div className="entry-head">
-								<Link className="seq" to={{ view: 'channel', handle: n.handle, seq: n.seq }}>
-									{n.handle}#{n.seq}
+								<Link className="seq" to={{ view: 'channel', handle: n.handle, entry: n.entry }} title={n.entry}>
+									{n.handle}
+									{short(n.entry)}
 								</Link>
-								<span className="author">{n.author}</span>
+								<span className="author">{name(n.author)}</span>
 								<TypeChip type={n.type} />
 								<span className="muted grow">{time(n.createdAt)}</span>
 								<span className="muted">{n.title}</span>
@@ -129,7 +158,7 @@ export function Triage() {
 							{answering === key ? (
 								<AnswerBox
 									channel={n.handle}
-									stateKey={n.key}
+									asked={n.key === undefined ? { entry: n.entry } : { key: n.key }}
 									options={n.options}
 									onDone={() => setAnswering(undefined)}
 								/>
@@ -156,7 +185,7 @@ export function Triage() {
 							<span className={`pill state-${a.state}`}>{a.state}</span>
 							{a.anchor ? (
 								<span className="muted">
-									anchored at <RefText text={a.anchor} />
+									anchored at <EntryLink handle={a.anchor.handle} id={a.anchor.entry} />
 								</span>
 							) : null}
 						</div>
@@ -179,7 +208,7 @@ export function Triage() {
 				))}
 			</section>
 
-			<section>
+			<section hidden={!!missing}>
 				<h2>Unread</h2>
 				{data.unread.length === 0 ? <Empty what="unread channels" /> : null}
 				<div className="table">
@@ -190,7 +219,10 @@ export function Triage() {
 							</Link>
 							<span className="grow">{u.title}</span>
 							<TypeChip type={u.type} />
-							<span className="count">{u.count}</span>
+							<span className="count">
+								{u.count}
+								{u.more ? '+' : ''}
+							</span>
 						</div>
 					))}
 				</div>

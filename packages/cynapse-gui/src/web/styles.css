@@ -229,9 +229,6 @@ button.chip {
 	color: var(--answer);
 	border-color: color-mix(in srgb, var(--answer) 50%, transparent);
 }
-.chip-meta {
-	opacity: 0.6;
-}
 .chip.active {
 	background: var(--select);
 	border-color: var(--accent);

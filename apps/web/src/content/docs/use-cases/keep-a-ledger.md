@@ -42,7 +42,7 @@ related work later should read them without wading through everything.
 **Alternatives**
 
 - **5a. The successor needs one exact step.** It fetches the entry by its short reference,
-  such as `m-channel-ids#5`.
+  such as `1rvj8gwv/113`.
 - **4a. The mission resumes after reconciling.** Moving it back to `active` reopens it; the
   summary stays as a checkpoint.
 
@@ -51,28 +51,38 @@ so the distilled record can't drift from the raw one.
 
 ## Scenario: a successor reads a finished mission
 
-**Given** a mission whose steps, gates and decision were recorded:
+**Given** the conductor, the judges and the successor are registered
+([Participants](/cynapse/concepts/participants/#registration)):
+
+```bash
+cynapse participant register demo:hub --kind service --name demo --self
+for name in conductor spec-judge impl-judge successor; do
+  cynapse --as demo participant register "demo:$name" --kind agent --name "$name"
+done
+```
+
+**And** a mission whose steps, gates and decision were recorded:
 
 ```console
 $ cynapse --as conductor channel create m-channel-ids --type sdd.mission \
     --title "Channel identity and renameable handles" --member conductor:conductor
-created m-channel-ids  sdd.mission  active  2 entries  Channel identity and renameable handles
+created m-channel-ids  sdd.mission  active  0 entries  Channel identity and renameable handles
 
 $ cynapse --as conductor entry append m-channel-ids --type sdd.step --body "Drafted the spec."
-appended m-channel-ids#3  01a11491-d52c-70b2-8f07-622d66c3ac52
+appended 1rvj8gwv/88 to m-channel-ids
 
 $ cynapse --as spec-judge entry append m-channel-ids --type sdd.gate --data '{"gate":"spec","verdict":"pass"}'
-appended m-channel-ids#4  01a11491-d67a-70d9-adac-6bb09fae9296
+appended 1rvj8gwv/104 to m-channel-ids
 
 $ cynapse --as conductor entry append m-channel-ids --type sdd.decision \
     --body "Handles stay as aliases after a rename."
-appended m-channel-ids#5  01a11491-d7c1-7009-ad51-380e177f9f90
+appended 1rvj8gwv/113 to m-channel-ids
 
 $ cynapse --as conductor entry append m-channel-ids --type sdd.step --body "Implemented rename and aliases."
-appended m-channel-ids#6  01a11491-d912-7097-a4aa-4a368e89e4ce
+appended 1rvj8gwv/117 to m-channel-ids
 
 $ cynapse --as impl-judge entry append m-channel-ids --type sdd.gate --data '{"gate":"impl","verdict":"pass"}'
-appended m-channel-ids#7  01a11491-da59-7032-994c-729a6b2129fc
+appended 1rvj8gwv/129 to m-channel-ids
 ```
 
 **When** the conductor distils it, summarises it and reconciles it:
@@ -82,8 +92,8 @@ $ cynapse --as conductor channel view m-channel-ids distilled --type sdd.decisio
 view distilled saved on m-channel-ids
 
 $ cynapse --as conductor entry append m-channel-ids --type cynapse.summary \
-    --body "Done: ids are UUIDs, handles rename and old handles resolve. Both gates passed."
-appended m-channel-ids#9  01a11491-dcf2-700b-b902-cf653ae83b37
+    --body "Done: handles rename and old handles resolve. Both gates passed."
+appended 1rvj8gwv/140 to m-channel-ids
 
 $ cynapse --as conductor state lifecycle m-channel-ids reconciled
 m-channel-ids is now reconciled
@@ -93,27 +103,26 @@ m-channel-ids is now reconciled
 
 ```console
 $ cynapse --as successor entry list m-channel-ids --view distilled
-m-channel-ids#4  2026-10-07T04:14:24.378Z  spec-judge  sdd.gate  {"gate":"spec","verdict":"pass"}
-m-channel-ids#5  2026-10-07T04:14:24.705Z  conductor  sdd.decision  Handles stay as aliases after a rename.
-m-channel-ids#7  2026-10-07T04:14:25.369Z  impl-judge  sdd.gate  {"gate":"impl","verdict":"pass"}
+1rvj8gwv/104  m-channel-ids  2026-12-24T11:16:02.916944Z  spec-judge  sdd.gate  {"gate":"spec","verdict":"pass"}
+1rvj8gwv/113  m-channel-ids  2026-12-24T11:16:04.570715Z  conductor  sdd.decision  Handles stay as aliases after a rename.
+1rvj8gwv/129  m-channel-ids  2026-12-24T11:16:07.029867Z  impl-judge  sdd.gate  {"gate":"impl","verdict":"pass"}
 
 $ cynapse --as successor entry list m-channel-ids --from-summary
-m-channel-ids#9  2026-10-07T04:14:26.034Z  conductor  cynapse.summary  Done: ids are UUIDs, handles rename and old handles resolve. Both gates passed.
-m-channel-ids#10  2026-10-07T04:14:26.382Z  conductor  cynapse.state.changed  {"key":"lifecycle","kind":"lifecycle","from":"active","to":"reconciled"}
+1rvj8gwv/140  m-channel-ids  2026-12-24T11:16:09.416312Z  conductor  cynapse.summary  Done: handles rename and old handles resolve. Both gates passed.
 ```
 
-`--from-summary` starts at the summary and includes everything after it, the lifecycle
-change too. Don't add `--exclude-type 'cynapse.*'` here: it would drop the summary itself.
+`--from-summary` starts at the summary and includes everything recorded after it.
 
 **And** it can scan every step's header before reading any in full:
 
 ```console
-$ cynapse --as successor entry list m-channel-ids --meta-only --exclude-type 'cynapse.*'
-m-channel-ids#3  2026-10-07T04:14:24.044Z  conductor  sdd.step
-m-channel-ids#4  2026-10-07T04:14:24.378Z  spec-judge  sdd.gate
-m-channel-ids#5  2026-10-07T04:14:24.705Z  conductor  sdd.decision
-m-channel-ids#6  2026-10-07T04:14:25.042Z  conductor  sdd.step
-m-channel-ids#7  2026-10-07T04:14:25.369Z  impl-judge  sdd.gate
+$ cynapse --as successor entry list m-channel-ids --meta-only
+1rvj8gwv/88  m-channel-ids  2026-12-24T11:16:01.608492Z  conductor  sdd.step
+1rvj8gwv/104  m-channel-ids  2026-12-24T11:16:02.916944Z  spec-judge  sdd.gate
+1rvj8gwv/113  m-channel-ids  2026-12-24T11:16:04.570715Z  conductor  sdd.decision
+1rvj8gwv/117  m-channel-ids  2026-12-24T11:16:05.817149Z  conductor  sdd.step
+1rvj8gwv/129  m-channel-ids  2026-12-24T11:16:07.029867Z  impl-judge  sdd.gate
+1rvj8gwv/140  m-channel-ids  2026-12-24T11:16:09.416312Z  conductor  cynapse.summary
 ```
 
 ## Related
